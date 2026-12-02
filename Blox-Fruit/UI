@@ -1,0 +1,252 @@
+local Players = game:GetService("Players")
+local CoreGui = game:GetService("CoreGui")
+local UserInputService = game:GetService("UserInputService")
+local RunService = game:GetService("RunService")
+
+local _ENV = (getgenv or getrenv or getfenv)()
+local Player = Players.LocalPlayer
+
+local Settings = _ENV.TestHubSettings or {
+	AutoClick = false,
+	BringMobs = false,
+	BringDistance = 250,
+	AutoBuso = false,
+	FarmTool = "Melee",
+	SmoothMode = true
+}
+local Connections = _ENV.TestHubConnections or {}
+_ENV.TestHubSettings = Settings
+_ENV.TestHubConnections = Connections
+
+-- Nếu bạn host file core.lua đã ghép trên GitHub thì dùng dòng dưới:
+-- local CoreModule = loadstring(game:HttpGet("RAW_URL_CUA_BAN"))(Settings, Connections)
+
+-- Hoặc nếu bạn ghép core.lua trực tiếp ở đây thì thay bằng: local CoreModule = (function(...) ... end)(Settings, Connections)
+local CoreModule = _ENV.TestCoreModule
+if not CoreModule then
+	warn("Chua gan CoreModule! Hay load file core.lua truoc hoac dan vao _ENV.TestCoreModule")
+	return
+end
+
+pcall(function()
+	local old = CoreGui:FindFirstChild("MobileTestHubUI")
+	if old then old:Destroy() end
+end)
+
+local ScreenGui = Instance.new("ScreenGui")
+ScreenGui.Name = "MobileTestHubUI"
+ScreenGui.ResetOnSpawn = false
+ScreenGui.ZIndexBehavior = Enum.ZIndexBehavior.Sibling
+ScreenGui.Parent = (gethui and gethui()) or CoreGui
+
+local MainFrame = Instance.new("Frame")
+MainFrame.Size = UDim2.new(0, 290, 0, 260)
+MainFrame.Position = UDim2.new(0.5, -145, 0.5, -130)
+MainFrame.BackgroundColor3 = Color3.fromRGB(20, 22, 28)
+MainFrame.BorderSizePixel = 0
+MainFrame.Active = true
+MainFrame.Parent = ScreenGui
+
+Instance.new("UICorner", MainFrame).CornerRadius = UDim.new(0, 10)
+local stroke = Instance.new("UIStroke", MainFrame)
+stroke.Color = Color3.fromRGB(0, 210, 255)
+stroke.Thickness = 1.5
+
+-- Kéo thả mượt trên màn hình cảm ứng mobile
+do
+	local dragging, dragInput, dragStart, startPos
+	MainFrame.InputBegan:Connect(function(input)
+		if input.UserInputType == Enum.UserInputType.MouseButton1 or input.UserInputType == Enum.UserInputType.Touch then
+			dragging = true
+			dragStart = input.Position
+			startPos = MainFrame.Position
+			input.Changed:Connect(function()
+				if input.UserInputState == Enum.UserInputState.End then
+					dragging = false
+				end
+			end)
+		end
+	end)
+	MainFrame.InputChanged:Connect(function(input)
+		if input.UserInputType == Enum.UserInputType.MouseMovement or input.UserInputType == Enum.UserInputType.Touch then
+			dragInput = input
+		end
+	end)
+	UserInputService.InputChanged:Connect(function(input)
+		if input == dragInput and dragging then
+			local delta = input.Position - dragStart
+			MainFrame.Position = UDim2.new(
+				startPos.X.Scale, startPos.X.Offset + delta.X,
+				startPos.Y.Scale, startPos.Y.Offset + delta.Y
+			)
+		end
+	end)
+end
+
+local TopBar = Instance.new("Frame")
+TopBar.Size = UDim2.new(1, 0, 0, 34)
+TopBar.BackgroundColor3 = Color3.fromRGB(30, 34, 44)
+TopBar.BorderSizePixel = 0
+TopBar.Parent = MainFrame
+Instance.new("UICorner", TopBar).CornerRadius = UDim.new(0, 10)
+
+local Title = Instance.new("TextLabel")
+Title.Size = UDim2.new(1, -70, 1, 0)
+Title.Position = UDim2.new(0, 10, 0, 0)
+Title.BackgroundTransparency = 1
+Title.Text = "BLOX CORE TEST (MOBILE)"
+Title.TextColor3 = Color3.fromRGB(235, 245, 255)
+Title.TextSize = 13
+Title.Font = Enum.Font.GothamBold
+Title.TextXAlignment = Enum.TextXAlignment.Left
+Title.Parent = TopBar
+
+local MinBtn = Instance.new("TextButton")
+MinBtn.Size = UDim2.new(0, 26, 0, 24)
+MinBtn.Position = UDim2.new(1, -58, 0.5, -12)
+MinBtn.BackgroundColor3 = Color3.fromRGB(50, 56, 72)
+MinBtn.Text = "-"
+MinBtn.TextColor3 = Color3.new(1, 1, 1)
+MinBtn.Font = Enum.Font.GothamBold
+MinBtn.Parent = TopBar
+Instance.new("UICorner", MinBtn).CornerRadius = UDim.new(0, 6)
+
+local CloseBtn = Instance.new("TextButton")
+CloseBtn.Size = UDim2.new(0, 26, 0, 24)
+CloseBtn.Position = UDim2.new(1, -28, 0.5, -12)
+CloseBtn.BackgroundColor3 = Color3.fromRGB(180, 50, 60)
+CloseBtn.Text = "X"
+CloseBtn.TextColor3 = Color3.new(1, 1, 1)
+CloseBtn.Font = Enum.Font.GothamBold
+CloseBtn.Parent = TopBar
+Instance.new("UICorner", CloseBtn).CornerRadius = UDim.new(0, 6)
+
+local InfoLabel = Instance.new("TextLabel")
+InfoLabel.Size = UDim2.new(1, -16, 0, 44)
+InfoLabel.Position = UDim2.new(0, 8, 0, 40)
+InfoLabel.BackgroundColor3 = Color3.fromRGB(26, 29, 38)
+InfoLabel.TextColor3 = Color3.fromRGB(170, 235, 255)
+InfoLabel.TextSize = 11
+InfoLabel.Font = Enum.Font.Gotham
+InfoLabel.TextWrapped = true
+InfoLabel.TextXAlignment = Enum.TextXAlignment.Left
+InfoLabel.Text = "Dang tai thong tin..."
+InfoLabel.Parent = MainFrame
+Instance.new("UICorner", InfoLabel).CornerRadius = UDim.new(0, 6)
+
+local ListFrame = Instance.new("ScrollingFrame")
+ListFrame.Size = UDim2.new(1, -16, 1, -94)
+ListFrame.Position = UDim2.new(0, 8, 0, 90)
+ListFrame.BackgroundTransparency = 1
+ListFrame.ScrollBarThickness = 4
+ListFrame.CanvasSize = UDim2.new(0, 0, 0, 0)
+ListFrame.Parent = MainFrame
+
+local Layout = Instance.new("UIListLayout", ListFrame)
+Layout.Padding = UDim.new(0, 6)
+Layout.SortOrder = Enum.SortOrder.LayoutOrder
+Layout:GetPropertyChangedSignal("AbsoluteContentSize"):Connect(function()
+	ListFrame.CanvasSize = UDim2.new(0, 0, 0, Layout.AbsoluteContentSize.Y + 8)
+end)
+
+local function addToggle(text, defaultVal, callback)
+	local state = defaultVal
+	local btn = Instance.new("TextButton")
+	btn.Size = UDim2.new(1, -4, 0, 32)
+	btn.BackgroundColor3 = state and Color3.fromRGB(0, 145, 110) or Color3.fromRGB(38, 42, 54)
+	btn.Text = text .. ": " .. (state and "ON" or "OFF")
+	btn.TextColor3 = Color3.new(1, 1, 1)
+	btn.TextSize = 12
+	btn.Font = Enum.Font.GothamSemibold
+	btn.Parent = ListFrame
+	Instance.new("UICorner", btn).CornerRadius = UDim.new(0, 6)
+
+	btn.MouseButton1Click:Connect(function()
+		state = not state
+		btn.BackgroundColor3 = state and Color3.fromRGB(0, 145, 110) or Color3.fromRGB(38, 42, 54)
+		btn.Text = text .. ": " .. (state and "ON" or "OFF")
+		callback(state)
+	end)
+end
+
+local function addButton(text, callback)
+	local btn = Instance.new("TextButton")
+	btn.Size = UDim2.new(1, -4, 0, 32)
+	btn.BackgroundColor3 = Color3.fromRGB(45, 75, 130)
+	btn.Text = text
+	btn.TextColor3 = Color3.new(1, 1, 1)
+	btn.TextSize = 12
+	btn.Font = Enum.Font.GothamSemibold
+	btn.Parent = ListFrame
+	Instance.new("UICorner", btn).CornerRadius = UDim.new(0, 6)
+
+	btn.MouseButton1Click:Connect(callback)
+end
+
+addToggle("FastAttack / AutoClick", Settings.AutoClick, function(v)
+	Settings.AutoClick = v
+end)
+
+addToggle("Bring Mobs", Settings.BringMobs, function(v)
+	Settings.BringMobs = v
+end)
+
+addToggle("Auto Buso", Settings.AutoBuso, function(v)
+	Settings.AutoBuso = v
+	if v and type(EnableBuso) == "function" then
+		pcall(EnableBuso)
+	end
+end)
+
+addToggle("OnFarm (NoClip/BV)", _ENV.OnFarm == true, function(v)
+	_ENV.OnFarm = v
+end)
+
+addButton("KillAura (Gan nhat 500)", function()
+	pcall(function() CoreModule.KillAura(500) end)
+end)
+
+addButton("Equip Tool (FarmTool)", function()
+	pcall(function() CoreModule.EquipTool(Settings.FarmTool, true) end)
+end)
+
+addButton("Server Hop", function()
+	pcall(function() CoreModule:ServerHop() end)
+end)
+
+addButton("Rejoin Server", function()
+	pcall(function() CoreModule.Rejoin() end)
+end)
+
+local minimized = false
+MinBtn.MouseButton1Click:Connect(function()
+	minimized = not minimized
+	InfoLabel.Visible = not minimized
+	ListFrame.Visible = not minimized
+	MainFrame.Size = minimized and UDim2.new(0, 290, 0, 34) or UDim2.new(0, 290, 0, 260)
+	MinBtn.Text = minimized and "+" or "-"
+end)
+
+CloseBtn.MouseButton1Click:Connect(function()
+	for _, conn in ipairs(Connections) do
+		pcall(function() conn:Disconnect() end)
+	end
+	ScreenGui:Destroy()
+end)
+
+task.spawn(function()
+	while ScreenGui.Parent do
+		pcall(function()
+			local sea = (CoreModule.GameData and CoreModule.GameData.Sea) or "?"
+			local ver = (CoreModule.GameData and CoreModule.GameData.StringVersion) or "?"
+			local exec = (identifyexecutor and identifyexecutor()) or "Unknown"
+			local tool = Player.Character and Player.Character:FindFirstChildOfClass("Tool")
+			InfoLabel.Text = string.format(
+				"Sea: %s | Ver: %s | Exec: %s\nTool: %s | OnFarm: %s",
+				tostring(sea), tostring(ver), tostring(exec),
+				tool and tool.Name or "None", tostring(_ENV.OnFarm == true)
+			)
+		end)
+		task.wait(1)
+	end
+end)
