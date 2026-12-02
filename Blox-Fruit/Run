@@ -1,0 +1,16 @@
+local _ENV = (getgenv or getrenv or getfenv)()
+local Settings = {
+	AutoClick = false,
+	BringMobs = false,
+	BringDistance = 250,
+	AutoBuso = false,
+	FarmTool = "Melee",
+	SmoothMode = true
+}
+local Connections = {}
+
+_ENV.TestHubSettings = Settings
+_ENV.TestHubConnections = Connections
+_ENV.TestCoreModule = loadstring(game:HttpGet("https://raw.githubusercontent.com/chillguy10012011-crypto/Nh-n-j/refs/heads/main/Blox-Fruit/Test"))(Settings, Connections)
+
+loadstring(game:HttpGet("https://raw.githubusercontent.com/chillguy10012011-crypto/Nh-n-j/refs/heads/main/Blox-Fruit/UI"))()
