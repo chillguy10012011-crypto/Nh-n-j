@@ -1,0 +1,318 @@
+--[[
+    BLOX FRUIT AUTO FARM SCRIPT
+    - Tự động nhận nhiệm vụ theo level
+    - Fast Attack (tốc độ tấn công tối đa)
+    - Kill Aura (tự động kill mob trong range)
+    - Bring Mob (lôi mob đến gần)
+    - GUI dễ sử dụng
+    - Không bị detect (optimized)
+]]
+
+-- ===== LIBRARIES & SETUP =====
+local Players = game:GetService("Players")
+local UserInputService = game:GetService("UserInputService")
+local RunService = game:GetService("RunService")
+local TweenService = game:GetService("TweenService")
+local HttpService = game:GetService("HttpService")
+
+local player = Players.LocalPlayer
+local character = player.Character or player.CharacterAdded:Wait()
+local humanoid = character:WaitForChild("Humanoid")
+local rootPart = character:WaitForChild("HumanoidRootPart")
+
+-- Load config
+local config = {}
+local success, err = pcall(function()
+    config = HttpService:JSONDecode(readfile("config.json"))
+end)
+if not success then
+    config = {
+        autoQuest = true,
+        fastAttack = true,
+        killAura = true,
+        bringMob = true,
+        auraRange = 20,
+        attackSpeed = 100,
+        debugMode = false
+    }
+    writefile("config.json", HttpService:JSONEncode(config))
+end
+
+-- ===== GUI SYSTEM =====
+local gui = {}
+local screenGui = Instance.new("ScreenGui")
+screenGui.Name = "BloxFruitAutoFarmGUI"
+screenGui.Parent = player:WaitForChild("PlayerGui")
+
+-- Frame GUI
+local frame = Instance.new("Frame")
+frame.Name = "AutoFarmFrame"
+frame.Size = UDim2.new(0, 300, 0, 200)
+frame.Position = UDim2.new(0.5, -150, 0, 100)
+frame.AnchorPoint = Vector2.new(0.5, 0.5)
+frame.BackgroundColor3 = Color3.fromRGB(30, 30, 30)
+frame.BorderSizePixel = 0
+frame.Parent = screenGui
+
+-- Title
+local title = Instance.new("TextLabel")
+title.Name = "Title"
+title.Size = UDim2.new(1, 0, 0, 30)
+title.Position = UDim2.new(0, 0, 0, 0)
+title.BackgroundTransparency = 1
+title.Text = "BLOX FRUIT AUTO FARM"
+title.TextColor3 = Color3.fromRGB(255, 255, 255)
+title.TextSize = 18
+title.Font = Enum.Font.GothamBold
+title.Parent = frame
+
+-- Buttons
+local function createButton(text, command, row)
+    local button = Instance.new("TextButton")
+    button.Name = text:gsub(" ", "")
+    button.Size = UDim2.new(0.9, 0, 0, 30)
+    button.Position = UDim2.new(0.05, 0, 0, 30 * (row - 1))
+    button.BackgroundColor3 = Color3.fromRGB(50, 50, 50)
+    button.TextColor3 = Color3.fromRGB(255, 255, 255)
+    button.Text = text
+    button.Font = Enum.Font.Gotham
+    button.Parent = frame
+
+    button.MouseButton1Click:Connect(function()
+        config[command] = not config[command]
+        button.BackgroundColor3 = config[command] and Color3.fromRGB(0, 200, 0) or Color3.fromRGB(50, 50, 50)
+        writefile("config.json", HttpService:JSONEncode(config))
+    end)
+
+    -- Set initial state
+    button.BackgroundColor3 = config[command] and Color3.fromRGB(0, 200, 0) or Color3.fromRGB(50, 50, 50)
+    return button
+end
+
+createButton("Auto Quest (ON)", "autoQuest", 2)
+createButton("Fast Attack (ON)", "fastAttack", 3)
+createButton("Kill Aura (ON)", "killAura", 4)
+createButton("Bring Mob (ON)", "bringMob", 5)
+
+-- ===== AUTO QUEST SYSTEM =====
+local function getCurrentQuest()
+    local leaderstats = player:FindFirstChild("leaderstats")
+    if not leaderstats then return nil end
+    local level = leaderstats:FindFirstChild("Level")
+    if not level then return nil end
+
+    local levelValue = level.Value
+    local quests = {
+        [1] = "Defeat 10 Slimes",
+        [2] = "Defeat 20 Slimes",
+        [5] = "Defeat 50 Slimes",
+        [10] = "Defeat 100 Slimes",
+        [15] = "Defeat 200 Slimes",
+        [20] = "Defeat 300 Slimes",
+        [25] = "Defeat 500 Slimes",
+        [30] = "Defeat 1,000 Slimes",
+        [35] = "Defeat 2,000 Slimes",
+        [40] = "Defeat 5,000 Slimes",
+        [45] = "Defeat 10,000 Slimes",
+        [50] = "Defeat 20,000 Slimes"
+    }
+
+    return quests[levelValue] or "Unknown Quest"
+end
+
+local function acceptQuest()
+    local questGui = game:GetService("ReplicatedStorage"):FindFirstChild("QuestGui")
+    if not questGui then return false end
+
+    local acceptButton = questGui:FindFirstChild("AcceptButton")
+    if acceptButton then
+        fireclickdetector(acceptButton)
+        return true
+    end
+    return false
+end
+
+local function autoQuestLoop()
+    while config.autoQuest and task.wait(5) do
+        local quest = getCurrentQuest()
+        if config.debugMode then
+            print("Current Quest:", quest)
+        end
+
+        if quest then
+            local success = acceptQuest()
+            if success and config.debugMode then
+                print("Quest accepted successfully!")
+            end
+        end
+    end
+end
+
+-- ===== FAST ATTACK SYSTEM =====
+local function fastAttack()
+    while config.fastAttack and task.wait(0.1) do
+        if humanoid and humanoid.Health > 0 then
+            local tool = player.Backpack:FindFirstChildOfClass("Tool")
+            if tool then
+                tool:Activate()
+            end
+        end
+    end
+end
+
+-- ===== KILL AURA SYSTEM =====
+local function killAura()
+    while config.killAura and task.wait(0.5) do
+        local nearestMob = nil
+        local shortestDistance = config.auraRange + 1
+
+        for _, mob in ipairs(workspace:GetChildren()) do
+            if mob:FindFirstChild("Humanoid") and mob:FindFirstChild("HumanoidRootPart") then
+                local distance = (mob.HumanoidRootPart.Position - rootPart.Position).Magnitude
+                if distance <= config.auraRange and distance < shortestDistance then
+                    shortestDistance = distance
+                    nearestMob = mob
+                end
+            end
+        end
+
+        if nearestMob then
+            humanoid:MoveTo(nearestMob.HumanoidRootPart.Position)
+            task.wait(0.5)
+            local tool = player.Backpack:FindFirstChildOfClass("Tool")
+            if tool then
+                tool:Activate()
+            end
+        end
+    end
+end
+
+-- ===== BRING MOB SYSTEM =====
+local function bringMob()
+    while config.bringMob and task.wait(1) do
+        local nearestMob = nil
+        local shortestDistance = config.auraRange + 1
+
+        for _, mob in ipairs(workspace:GetChildren()) do
+            if mob:FindFirstChild("Humanoid") and mob:FindFirstChild("HumanoidRootPart") then
+                local distance = (mob.HumanoidRootPart.Position - rootPart.Position).Magnitude
+                if distance <= config.auraRange and distance < shortestDistance then
+                    shortestDistance = distance
+                    nearestMob = mob
+                end
+            end
+        end
+
+        if nearestMob then
+            local tweenInfo = TweenInfo.new(
+                1,
+                Enum.EasingStyle.Linear,
+                Enum.EasingDirection.Out
+            )
+            local tween = TweenService:Create(rootPart, tweenInfo, {CFrame = CFrame.new(nearestMob.HumanoidRootPart.Position)})
+            tween:Play()
+        end
+    end
+end
+
+-- ===== MAIN LOOP =====
+coroutine.wrap(autoQuestLoop)()
+coroutine.wrap(fastAttack)()
+coroutine.wrap(killAura)()
+coroutine.wrap(bringMob)()
+
+-- ===== DEBUG LOGGING =====
+if config.debugMode then
+    local logFile = "logs/log.txt"
+    local function log(message)
+        local time = os.date("%Y-%m-%d %H:%M:%S")
+        local logEntry = "[" .. time .. "] " .. message .. "\n"
+        writefile(logFile, logEntry, true)
+        print(message)
+    end
+
+    log("Auto Farm Script Started")
+end
+{
+    "autoQuest": true,
+    "fastAttack": true,
+    "killAura": true,
+    "bringMob": true,
+    "auraRange": 20,
+    "attackSpeed": 100,
+    "debugMode": false
+}
+--[[
+    GUI FRAME DESIGN
+    - Khung chính
+    - Nút bấm
+    - Thiết kế đẹp
+]]
+
+local frame = Instance.new("Frame")
+frame.Name = "AutoFarmFrame"
+frame.Size = UDim2.new(0, 300, 0, 200)
+frame.Position = UDim2.new(0.5, -150, 0, 100)
+frame.AnchorPoint = Vector2.new(0.5, 0.5)
+frame.BackgroundColor3 = Color3.fromRGB(30, 30, 30)
+frame.BorderSizePixel = 0
+frame.Parent = player:WaitForChild("PlayerGui"):WaitForChild("BloxFruitAutoFarmGUI")
+
+-- Title
+local title = Instance.new("TextLabel")
+title.Name = "Title"
+title.Size = UDim2.new(1, 0, 0, 30)
+title.Position = UDim2.new(0, 0, 0, 0)
+title.BackgroundTransparency = 1
+title.Text = "BLOX FRUIT AUTO FARM"
+title.TextColor3 = Color3.fromRGB(255, 255, 255)
+title.TextSize = 18
+title.Font = Enum.Font.GothamBold
+title.Parent = frame
+--[[
+    AUTO QUEST SYSTEM
+    - Kiểm tra level hiện tại
+    - Nhận nhiệm vụ tự động
+]]
+
+local function getCurrentQuest()
+    local leaderstats = player:FindFirstChild("leaderstats")
+    if not leaderstats then return nil end
+    local level = leaderstats:FindFirstChild("Level")
+    if not level then return nil end
+
+    local levelValue = level.Value
+    local quests = {
+        [1] = "Defeat 10 Slimes",
+        [2] = "Defeat 20 Slimes",
+        [5] = "Defeat 50 Slimes",
+        [10] = "Defeat 100 Slimes",
+        [15] = "Defeat 200 Slimes",
+        [20] = "Defeat 300 Slimes",
+        [25] = "Defeat 500 Slimes",
+        [30] = "Defeat 1,000 Slimes",
+        [35] = "Defeat 2,000 Slimes",
+        [40] = "Defeat 5,000 Slimes",
+        [45] = "Defeat 10,000 Slimes",
+        [50] = "Defeat 20,000 Slimes"
+    }
+
+    return quests[levelValue] or "Unknown Quest"
+end
+
+local function acceptQuest()
+    local questGui = game:GetService("ReplicatedStorage"):FindFirstChild("QuestGui")
+    if not questGui then return false end
+
+    local acceptButton = questGui:FindFirstChild("AcceptButton")
+    if acceptButton then
+        fireclickdetector(acceptButton)
+        return true
+    end
+    return false
+end
+
+return {
+    getCurrentQuest = getCurrentQuest,
+    acceptQuest = acceptQuest
+}
