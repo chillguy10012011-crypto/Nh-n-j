@@ -1,0 +1,328 @@
+if game.PlaceId ~= 2753915549 and game.PlaceId ~= 4442272183 and game.PlaceId ~= 7449423635 then
+	return
+end
+
+local Players = game:GetService("Players")
+local ReplicatedStorage = game:GetService("ReplicatedStorage")
+local RunService = game:GetService("RunService")
+local TweenService = game:GetService("TweenService")
+local VirtualUser = game:GetService("VirtualUser")
+local Workspace = game:GetService("Workspace")
+
+local LocalPlayer = Players.LocalPlayer
+local CommF = ReplicatedStorage:WaitForChild("Remotes"):WaitForChild("CommF_")
+
+local okLib, library = pcall(function()
+	return loadstring(game:HttpGet("https://raw.githubusercontent.com/StepZazaX2/UI/main/UI"))()
+end)
+
+if not okLib or type(library) ~= "table" then
+	warn("Khong the tai Venyx UI library.")
+	return
+end
+
+local venyx = library.new("Mu Hub | Blox Fruits (Optimized)", 5013109572)
+
+local themes = {
+	Background = Color3.fromRGB(24, 24, 24),
+	Glow = Color3.fromRGB(0, 0, 0),
+	Accent = Color3.fromRGB(10, 10, 10),
+	LightContrast = Color3.fromRGB(20, 20, 20),
+	DarkContrast = Color3.fromRGB(14, 14, 14),
+	TextColor = Color3.fromRGB(255, 255, 255)
+}
+
+local State = {
+	AutoFarm = false,
+	AutoQuest = false,
+	AutoSetSpawn = false,
+	AutoHaki = true,
+	FastAttack = false,
+	SelectWeapon = nil,
+	Melee = false,
+	Defense = false,
+	Sword = false,
+	Gun = false,
+	Fruit = false,
+	PointStats = 1,
+	StartMagnet = false,
+	ToMob = nil
+}
+
+local Sea = {
+	Old = game.PlaceId == 2753915549,
+	New = game.PlaceId == 4442272183,
+	Three = game.PlaceId == 7449423635
+}
+
+local QuestData = {
+	Ms = nil,
+	QuestName = nil,
+	QuestNumber = 1,
+	NameMon = nil,
+	CFrameQuest = nil,
+	CFrameMon = nil
+}
+
+-- Auto chon team an toan
+task.spawn(function()
+	while task.wait(0.6) do
+		pcall(function()
+			local playerGui = LocalPlayer:FindFirstChild("PlayerGui")
+			local chooseTeam = playerGui and playerGui:FindFirstChild("Main") and playerGui.Main:FindFirstChild("ChooseTeam")
+			if chooseTeam and chooseTeam.Visible then
+				local targetTeam = _G.Marine and "Marines" or "Pirates"
+				CommF:InvokeServer("SetTeam", targetTeam)
+			end
+		end)
+	end
+end)
+
+-- Anti-AFK
+LocalPlayer.Idled:Connect(function()
+	VirtualUser:CaptureController()
+	VirtualUser:ClickButton2(Vector2.new(0, 0), Workspace.CurrentCamera.CFrame)
+end)
+
+local activeTween = nil
+local function stopTween()
+	if activeTween then
+		pcall(function()
+			activeTween:Cancel()
+		end)
+		activeTween = nil
+	end
+end
+
+local function moveTo(cf)
+	local char = LocalPlayer.Character
+	local hrp = char and char:FindFirstChild("HumanoidRootPart")
+	if not hrp or not cf then return end
+
+	stopTween()
+	local dist = (hrp.Position - cf.Position).Magnitude
+	local info = TweenInfo.new(math.clamp(dist / 320, 0.05, 8), Enum.EasingStyle.Linear)
+	local ok, tw = pcall(function()
+		return TweenService:Create(hrp, info, { CFrame = cf })
+	end)
+	if ok and tw then
+		activeTween = tw
+		tw:Play()
+	end
+end
+
+local function equipSelectedWeapon()
+	if not State.SelectWeapon then return end
+	local char = LocalPlayer.Character
+	local hum = char and char:FindFirstChildOfClass("Humanoid")
+	local backpack = LocalPlayer:FindFirstChild("Backpack")
+	if not hum or not backpack then return end
+
+	if char:FindFirstChild(State.SelectWeapon) then return end
+	local tool = backpack:FindFirstChild(State.SelectWeapon)
+	if tool and tool:IsA("Tool") then
+		hum:EquipTool(tool)
+	end
+end
+
+-- Cap nhat quest theo level (ban nen bo sung them cac mốc level update moi tai day)
+local function updateQuest()
+	local level = LocalPlayer:FindFirstChild("Data") and LocalPlayer.Data:FindFirstChild("Level") and LocalPlayer.Data.Level.Value or 1
+	QuestData.Ms = nil
+
+	if Sea.Old then
+		if level <= 9 then
+			QuestData = { Ms = "Bandit [Lv. 5]", QuestName = "BanditQuest1", QuestNumber = 1, NameMon = "Bandit", CFrameQuest = CFrame.new(1060.938, 16.455, 1547.784), CFrameMon = CFrame.new(1038.553, 41.296, 1576.510) }
+		elseif level <= 14 then
+			QuestData = { Ms = "Monkey [Lv. 14]", QuestName = "JungleQuest", QuestNumber = 1, NameMon = "Monkey", CFrameQuest = CFrame.new(-1604.120, 36.852, 154.237), CFrameMon = CFrame.new(-1448.145, 50.852, 63.607) }
+		elseif level <= 29 then
+			QuestData = { Ms = "Gorilla [Lv. 20]", QuestName = "JungleQuest", QuestNumber = 2, NameMon = "Gorilla", CFrameQuest = CFrame.new(-1601.655, 36.852, 153.388), CFrameMon = CFrame.new(-1142.649, 40.462, -515.392) }
+		elseif level >= 650 then
+			QuestData = { Ms = "Galley Captain [Lv. 650]", QuestName = "FountainQuest", QuestNumber = 2, NameMon = "Galley Captain", CFrameQuest = CFrame.new(5254.602, 38.501, 4049.697), CFrameMon = CFrame.new(5658.575, 38.536, 4928.935) }
+		end
+	elseif Sea.New then
+		if level <= 724 then
+			QuestData = { Ms = "Raider [Lv. 700]", QuestName = "Area1Quest", QuestNumber = 1, NameMon = "Raider", CFrameQuest = CFrame.new(-424.080, 73.006, 1836.916), CFrameMon = CFrame.new(-737.026, 39.175, 2392.580) }
+		elseif level >= 1450 then
+			QuestData = { Ms = "Water Fighter [Lv. 1450]", QuestName = "ForgottenQuest", QuestNumber = 2, NameMon = "Water Fighter", CFrameQuest = CFrame.new(-3052.991, 236.881, -10148.194), CFrameMon = CFrame.new(-3436.773, 290.522, -10503.438) }
+		end
+	elseif Sea.Three then
+		if level >= 1500 and level <= 1524 then
+			QuestData = { Ms = "Pirate Millionaire [Lv. 1500]", QuestName = "PiratePortQuest", QuestNumber = 1, NameMon = "Pirate Millionaire", CFrameQuest = CFrame.new(-290.075, 42.903, 5581.590), CFrameMon = CFrame.new(81.165, 43.756, 5724.702) }
+		elseif level >= 2150 then
+			QuestData = { Ms = "Ice Cream Commander [Lv. 2150]", QuestName = "IceCreamIslandQuest", QuestNumber = 2, NameMon = "Ice Cream Commander", CFrameQuest = CFrame.new(-820.219, 65.845, -10966.169), CFrameMon = CFrame.new(-635.736, 143.050, -11335.224) }
+		end
+	end
+end
+
+-- UI Pages
+local mainPage = venyx:addPage("Main", 5012540623)
+local farmSec = mainPage:addSection("Auto Farm")
+local settingPage = venyx:addPage("Setting", 6031280882)
+local settingSec = settingPage:addSection("Settings")
+local statsPage = venyx:addPage("Stats", 6026568216)
+local statsSec = statsPage:addSection("Auto Stats")
+local tpPage = venyx:addPage("Teleport", 7044233235)
+local tpSec = tpPage:addSection("Islands")
+local themePage = venyx:addPage("Theme", 5012543246)
+local themeSec = themePage:addSection("Colors")
+
+farmSec:addToggle("Auto Farm", false, function(v)
+	State.AutoFarm = v
+	State.FastAttack = v
+	if not v then
+		State.StartMagnet = false
+		stopTween()
+	end
+end)
+
+farmSec:addToggle("Auto Quest", false, function(v)
+	State.AutoQuest = v
+end)
+
+farmSec:addToggle("Auto Set Spawn Point", false, function(v)
+	State.AutoSetSpawn = v
+end)
+
+local function getWeaponsList()
+	local list = {}
+	local seen = {}
+	for _, container in ipairs({ LocalPlayer:FindFirstChild("Backpack"), LocalPlayer.Character }) do
+		if container then
+			for _, item in ipairs(container:GetChildren()) do
+				if item:IsA("Tool") and not seen[item.Name] then
+					seen[item.Name] = true
+					table.insert(list, item.Name)
+				end
+			end
+		end
+	end
+	return list
+end
+
+local weaponDropdown = farmSec:addDropdown("Select Weapon", getWeaponsList(), function(v)
+	State.SelectWeapon = v
+end)
+
+farmSec:addButton("Refresh Weapon", function()
+	weaponDropdown:Clear()
+	for _, name in ipairs(getWeaponsList()) do
+		weaponDropdown:Add(name)
+	end
+end)
+
+-- Auto Stats
+statsSec:addToggle("Melee", false, function(v) State.Melee = v end)
+statsSec:addToggle("Defense", false, function(v) State.Defense = v end)
+statsSec:addToggle("Sword", false, function(v) State.Sword = v end)
+statsSec:addToggle("Gun", false, function(v) State.Gun = v end)
+statsSec:addToggle("Devil Fruit", false, function(v) State.Fruit = v end)
+statsSec:addSlider("Point", 1, 1, 100, State.PointStats, function(v)
+	State.PointStats = v
+end)
+
+-- Setting
+settingSec:addToggle("Auto Buso Haki", true, function(value)
+	State.AutoHaki = value
+end)
+
+settingSec:addKeybind("Toggle Keybind", Enum.KeyCode.RightControl, function()
+	venyx:toggle()
+end)
+
+-- Teleport mau
+if Sea.Old then
+	tpSec:addButton("Start Island", function() moveTo(CFrame.new(1071.283, 16.309, 1426.868)) end)
+	tpSec:addButton("Jungle", function() moveTo(CFrame.new(-1249.772, 11.887, 341.356)) end)
+elseif Sea.New then
+	tpSec:addButton("Cafe", function() moveTo(CFrame.new(-385.251, 73.046, 297.388)) end)
+	tpSec:addButton("Mansion", function() moveTo(CFrame.new(-390.096, 331.886, 673.465)) end)
+elseif Sea.Three then
+	tpSec:addButton("Port Town", function() moveTo(CFrame.new(-610.310, 57.832, 6436.336)) end)
+	tpSec:addButton("Mansion", function() moveTo(CFrame.new(-12553.813, 332.404, -7621.917)) end)
+end
+
+for name, color in pairs(themes) do
+	themeSec:addColorPicker(name, color, function(color3)
+		venyx:setTheme(name, color3)
+	end)
+end
+
+-- Vong lap Auto Farm
+task.spawn(function()
+	while task.wait(0.15) do
+		if State.AutoFarm then
+			pcall(function()
+				updateQuest()
+				local char = LocalPlayer.Character
+				local hrp = char and char:FindFirstChild("HumanoidRootPart")
+				local questGui = LocalPlayer:FindFirstChild("PlayerGui") and LocalPlayer.PlayerGui:FindFirstChild("Main") and LocalPlayer.PlayerGui.Main:FindFirstChild("Quest")
+				if not hrp or not QuestData.Ms then return end
+
+				if State.AutoQuest and questGui and not questGui.Visible then
+					State.StartMagnet = false
+					if (hrp.Position - QuestData.CFrameQuest.Position).Magnitude > 15 then
+						moveTo(QuestData.CFrameQuest)
+					else
+						stopTween()
+						CommF:InvokeServer("StartQuest", QuestData.QuestName, QuestData.QuestNumber)
+					end
+					return
+				end
+
+				equipSelectedWeapon()
+				local enemies = Workspace:FindFirstChild("Enemies")
+				local targetEnemy = enemies and enemies:FindFirstChild(QuestData.Ms)
+				local eHrp = targetEnemy and targetEnemy:FindFirstChild("HumanoidRootPart")
+				local eHum = targetEnemy and targetEnemy:FindFirstChildOfClass("Humanoid")
+
+				if targetEnemy and eHrp and eHum and eHum.Health > 0 then
+					State.ToMob = eHrp.CFrame
+					State.StartMagnet = true
+					if (hrp.Position - (eHrp.CFrame * CFrame.new(0, 25, 0)).Position).Magnitude > 12 then
+						moveTo(eHrp.CFrame * CFrame.new(0, 25, 0))
+					end
+				else
+					State.StartMagnet = false
+					if (hrp.Position - QuestData.CFrameMon.Position).Magnitude > 15 then
+						moveTo(QuestData.CFrameMon)
+					end
+				end
+			end)
+		end
+	end
+end)
+
+-- Auto Haki, Spawn & Stats
+task.spawn(function()
+	while task.wait(0.5) do
+		pcall(function()
+			if State.AutoHaki and LocalPlayer.Character and not LocalPlayer.Character:FindFirstChild("HasBuso") then
+				CommF:InvokeServer("Buso")
+			end
+			if State.AutoSetSpawn then
+				CommF:InvokeServer("SetSpawnPoint")
+			end
+			local points = LocalPlayer:FindFirstChild("Data") and LocalPlayer.Data:FindFirstChild("Points")
+			if points and points.Value >= State.PointStats then
+				if State.Melee then CommF:InvokeServer("AddPoint", "Melee", State.PointStats) end
+				if State.Defense then CommF:InvokeServer("AddPoint", "Defense", State.PointStats) end
+				if State.Sword then CommF:InvokeServer("AddPoint", "Sword", State.PointStats) end
+				if State.Gun then CommF:InvokeServer("AddPoint", "Gun", State.PointStats) end
+				if State.Fruit then CommF:InvokeServer("AddPoint", "Demon Fruit", State.PointStats) end
+			end
+		end)
+	end
+end)
+
+-- Click danh nhe nhat
+RunService.Heartbeat:Connect(function()
+	if State.FastAttack and State.AutoFarm then
+		pcall(function()
+			VirtualUser:CaptureController()
+			VirtualUser:ClickButton1(Vector2.new(1280, 672), Workspace.CurrentCamera.CFrame)
+		end)
+	end
+end)
+
+venyx:SelectPage(venyx.pages[1], true)
