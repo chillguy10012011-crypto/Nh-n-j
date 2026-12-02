@@ -1,0 +1,765 @@
+local ENV = (getgenv and getgenv()) or _G
+
+ENV._FA_Settings = ENV._FA_Settings or {
+	AutoClick = false,
+	BringMobs = false,
+	BringDistance = 250,
+	SmoothMode = false
+}
+ENV._FA_Connections = ENV._FA_Connections or {}
+
+local Settings = ENV._FA_Settings
+local Connections = ENV._FA_Connections
+
+local Players = game:GetService("Players")
+local ReplicatedStorage = game:GetService("ReplicatedStorage")
+local RunService = game:GetService("RunService")
+local VirtualInputManager = game:GetService("VirtualInputManager")
+
+local Stepped = RunService.Stepped
+local Player = Players.LocalPlayer or Players.PlayerAdded:Wait()
+
+local Enemies = workspace:FindFirstChild("Enemies") or workspace:WaitForChild("Enemies", 10)
+local Characters = workspace:FindFirstChild("Characters") or workspace:WaitForChild("Characters", 10)
+local SeaBeasts = workspace:FindFirstChild("SeaBeasts") or workspace:WaitForChild("SeaBeasts", 10)
+
+local Remotes = ReplicatedStorage:FindFirstChild("Remotes")
+local GunValidator = Remotes and Remotes:FindFirstChild("Validator2")
+
+local Modules = ReplicatedStorage:FindFirstChild("Modules")
+local Net = Modules and Modules:FindFirstChild("Net")
+
+local EXECUTOR_NAME = string.upper(if identifyexecutor then identifyexecutor() else "NULL")
+local IS_BLACKLISTED_EXECUTOR = table.find({ "NULL", "XENO", "SWIFT", "JJSPLOIT" }, EXECUTOR_NAME) ~= nil
+
+local setupvalue = setupvalue or (debug and debug.setupvalue)
+local getupvalue = getupvalue or (debug and debug.getupvalue)
+local AttackCooldown = 0
+
+local function CheckPlayerAlly(targetPlayer: Player): boolean
+	if tostring(targetPlayer.Team) == "Marines" and targetPlayer.Team == Player.Team then
+		return false
+	elseif targetPlayer:HasTag(`Ally{Player.Name}`) or Player:HasTag(`Ally{targetPlayer.Name}`) then
+		return false
+	end
+	return true
+end
+
+local function IsAlive(character: Model?): boolean
+	if not character then
+		return false
+	end
+	local humanoid = character:FindFirstChildOfClass("Humanoid")
+	if humanoid then
+		return humanoid.Health > 0
+	end
+	if SeaBeasts and character.Parent == SeaBeasts then
+		local healthVal = character:FindFirstChild("Health")
+		return healthVal ~= nil and healthVal.Value > 0
+	end
+	return false
+end
+
+local FastAttack = (function()
+	local Module = {
+		Distance = 65,
+		attackMobs = true,
+		attackPlayers = false,
+		Equipped = nil,
+		Debounce = 0,
+		ComboDebounce = 0,
+		ShootDebounce = 0,
+		M1Combo = 0,
+
+		Overheat = {
+			["Dragonstorm"] = {
+				MaxOverheat = 3,
+				Cooldown = 0,
+				TotalOverheat = 0,
+				Distance = 250,
+				Shooting = false
+			}
+		},
+		ShootsPerTarget = {
+			["Dual Flintlock"] = 2
+		},
+		SpecialShoots = {
+			["Skull Guitar"] = "TAP",
+			["Bazooka"] = "Position",
+			["Cannon"] = "Position",
+			["Dragonstorm"] = "Overheat"
+		},
+		FruitClick = {
+			["Blade-Blade"] = true,
+			["Gas-Gas"] = true
+		},
+		NormalClickFruits = {
+			["Light-Light"] = true,
+			["Ice-Ice"] = true
+		},
+		ShootsFunctions = {}
+	}
+
+	local RE_RegisterAttack = Net and Net:FindFirstChild("RE/RegisterAttack")
+	local RE_ShootGunEvent = Net and Net:FindFirstChild("RE/ShootGunEvent")
+	local RE_RegisterHit = Net and Net:FindFirstChild("RE/RegisterHit")
+
+	local SUCCESS_FLAGS, COMBAT_REMOTE_THREAD = pcall(function()
+		return Modules and Modules:FindFirstChild("Flags") and require(Modules.Flags).COMBAT_REMOTE_THREAD or false
+	end)
+
+	local SUCCESS_SHOOT, SHOOT_FUNCTION = pcall(function()
+		local combatCtrl = ReplicatedStorage:FindFirstChild("Controllers")
+			and ReplicatedStorage.Controllers:FindFirstChild("CombatController")
+		return combatCtrl and getupvalue(require(combatCtrl).Attack, 9)
+	end)
+
+	local HIT_FUNCTION
+	task.defer(function()
+		if Net and getsenv then
+			pcall(function()
+				local env = (getmenv or getsenv)(Net)
+				HIT_FUNCTION = env and env._G and env._G.SendHitsToServer
+			end)
+		end
+	end)
+
+	Module.ShootsFunctions["Skull Guitar"] = function(_, equipped: Tool, position: Vector3)
+		local humanoid = equipped.Parent and equipped.Parent:FindFirstChildOfClass("Humanoid")
+		if humanoid then
+			for _, child in ipairs(humanoid:GetChildren()) do
+				if child:IsA("RemoteFunction") and child.Name == "" then
+					child:InvokeServer("TAP", position)
+				end
+			end
+		end
+	end
+
+	local CurrentBladeHits = {}
+	local MyRootPartPosition = nil
+	local NoAttackBelowDebounce = 0
+	local BelowHealthPercent = 0
+
+	local function ExpandsHitBox(hitList)
+		for i = 1, #hitList do
+			local part = hitList[i] and hitList[i][2]
+			if typeof(part) == "Instance" and part:IsA("BasePart") then
+				part.Size = Vector3.one * 50
+				part.Transparency = 1
+			end
+		end
+	end
+
+	local function CheckStun(toolTip: string, humanoid: Humanoid): boolean
+		if humanoid.Sit and (toolTip == "Sword" or toolTip == "Melee" or toolTip == "Gun") then
+			return false
+		end
+		return true
+	end
+
+	local function NewBladeHit(rootPart: BasePart, character: Model)
+		table.insert(CurrentBladeHits, { character, rootPart })
+	end
+
+	local function GetMaxHits(character: Model): number
+		local hrp = character and character:FindFirstChild("HumanoidRootPart")
+		if hrp and hrp:FindFirstChild("Buddha") then
+			return 10
+		end
+		return 1
+	end
+
+	local function ProcessSeaEventsHits(distance: number)
+		if not MyRootPartPosition then
+			return
+		end
+		if SeaBeasts then
+			for _, seaBeast in ipairs(SeaBeasts:GetChildren()) do
+				local basePart = seaBeast:FindFirstChildOfClass("MeshPart")
+				if IsAlive(seaBeast) and basePart and (MyRootPartPosition - basePart.Position).Magnitude < distance then
+					NewBladeHit(basePart, seaBeast)
+				end
+			end
+		end
+		if Enemies then
+			for _, boat in ipairs(Enemies:GetChildren()) do
+				if not boat:GetAttribute("IsBoat") then
+					continue
+				end
+				local basePart = boat:FindFirstChildOfClass("MeshPart")
+				if IsAlive(boat) and basePart and (MyRootPartPosition - basePart.Position).Magnitude < distance then
+					NewBladeHit(basePart, boat)
+				end
+			end
+		end
+	end
+
+	local function CanChangeGunTarget(currentTarget, candidate)
+		if SeaBeasts and candidate.Parent == SeaBeasts then
+			return true
+		elseif (not SeaBeasts or currentTarget.Parent ~= SeaBeasts) and candidate:GetAttribute("RaidBoss") then
+			return true
+		elseif (not SeaBeasts or currentTarget.Parent ~= SeaBeasts) and not candidate:GetAttribute("IsBoat") then
+			return true
+		end
+		return false
+	end
+
+	local function ConvertToGunHits()
+		local target, hitbox
+		for index = 1, #CurrentBladeHits do
+			local hit = CurrentBladeHits[index]
+			if not target or CanChangeGunTarget(target, hit[1]) then
+				hitbox, target = hit[2], hit[1]
+			end
+		end
+		CurrentBladeHits = { hitbox, math.random() }
+		return hitbox and hitbox.Position, hitbox
+	end
+
+	local function ProcessHits(list: Instance?, distance: number)
+		if not list then
+			return
+		end
+		local myCharacter = Player.Character
+		if not myCharacter or not MyRootPartPosition then
+			return
+		end
+
+		local targets = list:GetChildren()
+		local maxHits = GetMaxHits(myCharacter) + 1
+
+		for i = 1, #targets do
+			if #CurrentBladeHits >= maxHits then
+				break
+			end
+			local character = targets[i]
+			if character == myCharacter or character:GetAttribute("IsBoat") or not IsAlive(character) then
+				continue
+			end
+			local rootPart = character.PrimaryPart or character:FindFirstChild("HumanoidRootPart")
+			if not rootPart then
+				continue
+			end
+			if (tick() - NoAttackBelowDebounce) <= 1 then
+				local humanoid = character:FindFirstChildOfClass("Humanoid")
+				if humanoid and (humanoid.Health / math.max(humanoid.MaxHealth, 1)) * 100 <= BelowHealthPercent then
+					continue
+				end
+			end
+			local targetPlayer = Players:GetPlayerFromCharacter(character)
+			if (not Characters or character.Parent ~= Characters) or (targetPlayer and CheckPlayerAlly(targetPlayer)) then
+				if (MyRootPartPosition - rootPart.Position).Magnitude <= distance then
+					NewBladeHit(rootPart, character)
+				end
+			end
+		end
+	end
+
+	function Module:DontAttackBelowPercent(percent: number): boolean
+		if SUCCESS_FLAGS and not COMBAT_REMOTE_THREAD or SUCCESS_FLAGS and COMBAT_REMOTE_THREAD and HIT_FUNCTION then
+			BelowHealthPercent = percent
+			NoAttackBelowDebounce = tick()
+			return true
+		end
+		return false
+	end
+
+	function Module:UpdateBladeHits(distance: number?, anything: boolean?, seasEvents: boolean?)
+		distance = distance or self.Distance
+		CurrentBladeHits = {}
+		if anything or self.attackMobs then
+			ProcessHits(Enemies, distance)
+		end
+		if anything or self.attackPlayers then
+			ProcessHits(Characters, distance)
+		end
+		if seasEvents then
+			ProcessSeaEventsHits(distance)
+		end
+	end
+
+	function Module:GetValidator2()
+		if not (SUCCESS_SHOOT and SHOOT_FUNCTION and setupvalue and getupvalue) then
+			return 0, 0
+		end
+		local v53 = getupvalue(SHOOT_FUNCTION, 13)
+		local v54 = getupvalue(SHOOT_FUNCTION, 14)
+		local v55 = getupvalue(SHOOT_FUNCTION, 15)
+		local v56 = getupvalue(SHOOT_FUNCTION, 16)
+		local v57 = getupvalue(SHOOT_FUNCTION, 17)
+		local v58 = getupvalue(SHOOT_FUNCTION, 18)
+		local v59 = getupvalue(SHOOT_FUNCTION, 19)
+		if not (v53 and v54 and v55 and v56 and v57 and v58 and v59) then
+			return 0, 0
+		end
+		local v93 = v53 * v54
+		local v96 = (v55 * v54 + v53 * v56) % v57
+		v96 = (v96 * v57 + v93) % v58
+		v55 = math.floor(v96 / v57)
+		v53 = v96 - v55 * v57
+		v59 = v59 + 1
+		setupvalue(SHOOT_FUNCTION, 13, v53)
+		setupvalue(SHOOT_FUNCTION, 15, v55)
+		setupvalue(SHOOT_FUNCTION, 19, v59)
+		return math.floor(v96 / v58 * 16777215), v59
+	end
+
+	local function IsValidTarget(target)
+		if not (target and target.Parent) then
+			return false
+		end
+		if IsAlive(target.Parent) then
+			return true
+		end
+		if target:FindFirstChild("Health") and target.Health.Value > 0 then
+			return true
+		end
+		return false
+	end
+
+	function Module:ShootWithValidation(position: Vector3, targets)
+		local equipped = Player.Character and Player.Character:FindFirstChildOfClass("Tool")
+		if not equipped or equipped.ToolTip ~= "Gun" then
+			return
+		end
+		equipped:SetAttribute("LocalTotalShots", (equipped:GetAttribute("LocalTotalShots") or 0) + 1)
+		if GunValidator then
+			GunValidator:FireServer(self:GetValidator2())
+		end
+		if RE_ShootGunEvent then
+			if targets then
+				RE_ShootGunEvent:FireServer(position, targets)
+			else
+				RE_ShootGunEvent:FireServer(position)
+			end
+		end
+	end
+
+	function Module:GetClosestEnemy(distance: number?)
+		self:UpdateBladeHits(distance, true)
+		local bestDist, closest = math.huge, nil
+		for i = 1, #CurrentBladeHits do
+			local part = CurrentBladeHits[i][2]
+			if part and MyRootPartPosition then
+				local mag = (MyRootPartPosition - part.Position).Magnitude
+				if mag <= bestDist then
+					bestDist, closest = mag, part
+				end
+			end
+		end
+		return closest
+	end
+
+	function Module:HandleOverheat(equipped: Tool, data)
+		if data.Shooting then
+			return
+		end
+		local seaBeast
+		if SeaBeasts then
+			for _, v in ipairs(SeaBeasts:GetChildren()) do
+				if v:IsA("Model") and string.find(v.Name, "SeaBeast") then
+					seaBeast = v
+					break
+				end
+			end
+		end
+		self:UpdateBladeHits(seaBeast and 500 or data.Distance, false, true)
+		if #CurrentBladeHits == 0 then
+			return
+		end
+		local _, primaryPart = ConvertToGunHits()
+		if not IsValidTarget(primaryPart) then
+			return
+		end
+		data.Shooting = true
+		while equipped and equipped.Parent == Player.Character and data.TotalOverheat < data.MaxOverheat do
+			if not IsValidTarget(primaryPart) then
+				task.wait()
+				break
+			end
+			self:ShootWithValidation(primaryPart.Position, { primaryPart })
+			data.TotalOverheat += task.wait(data.Cooldown)
+		end
+		while data.TotalOverheat > 0 do
+			data.TotalOverheat = math.clamp(data.TotalOverheat - task.wait(), 0, data.MaxOverheat)
+		end
+		data.Shooting = false
+	end
+
+	function Module:HandleNormal(equipped: Tool)
+		self:UpdateBladeHits(100, false, true)
+		if #CurrentBladeHits == 0 then
+			return
+		end
+		local position, primaryPart = ConvertToGunHits()
+		if not (position and primaryPart and primaryPart.Parent) then
+			return
+		end
+		local shoots = self.ShootsPerTarget[equipped.Name] or 1
+		for _ = 1, shoots do
+			self:ShootWithValidation(position, CurrentBladeHits)
+		end
+	end
+
+	function Module:HandlePositionOrTap(equipped: Tool)
+		local target = self:GetClosestEnemy(100)
+		if not IsValidTarget(target) then
+			return
+		end
+		if self.ShootsFunctions[equipped.Name] then
+			return self.ShootsFunctions[equipped.Name](self, equipped, target.Position)
+		end
+		self:ShootWithValidation(target.Position)
+	end
+
+	function Module:UseGunShoot(_character: Model, equipped: Tool)
+		if not equipped.Enabled then
+			return
+		end
+		local rootPart = Player.Character and Player.Character:FindFirstChild("HumanoidRootPart")
+		if not rootPart then
+			return
+		end
+		MyRootPartPosition = rootPart.Position
+		local shootType = self.SpecialShoots[equipped.Name] or "Normal"
+		if shootType == "Overheat" then
+			return self:HandleOverheat(equipped, self.Overheat[equipped.Name])
+		elseif shootType == "Normal" then
+			return self:HandleNormal(equipped)
+		elseif shootType == "Position" or (shootType == "TAP" and equipped:FindFirstChild("RemoteEvent")) then
+			return self:HandlePositionOrTap(equipped)
+		end
+	end
+
+	function Module:GetCombo(): number
+		local combo = if tick() - self.ComboDebounce <= 0.4 then self.M1Combo else 0
+		combo = if combo >= 4 then 1 else combo + 1
+		self.ComboDebounce = tick()
+		self.M1Combo = combo
+		return combo
+	end
+
+	function Module:UseFruitM1(character: Model, equipped: Tool, combo: number)
+		local rootPart = character:FindFirstChild("HumanoidRootPart")
+		if not rootPart or not equipped:FindFirstChild("LeftClickRemote") or not Enemies then
+			return
+		end
+		local myPos = rootPart.Position
+		for _, enemy in ipairs(Enemies:GetChildren()) do
+			local enemyRoot = IsAlive(enemy) and (enemy.PrimaryPart or enemy:FindFirstChild("HumanoidRootPart"))
+			if enemyRoot and (enemyRoot.Position - myPos).Magnitude <= self.Distance then
+				equipped.LeftClickRemote:FireServer((enemyRoot.Position - myPos).Unit, combo)
+			end
+		end
+	end
+
+	function Module:UseNormalClick(cooldown: number)
+		local rootPart = Player.Character and Player.Character:FindFirstChild("HumanoidRootPart")
+		if not rootPart then
+			return
+		end
+		MyRootPartPosition = rootPart.Position
+		self:UpdateBladeHits()
+
+		if #CurrentBladeHits > 0 then
+			local lastHit = table.remove(CurrentBladeHits)
+			local primaryRootPart = lastHit and lastHit[2]
+
+			if SUCCESS_FLAGS and COMBAT_REMOTE_THREAD and HIT_FUNCTION and RE_RegisterAttack then
+				RE_RegisterAttack:FireServer(cooldown)
+				HIT_FUNCTION(primaryRootPart, CurrentBladeHits)
+			elseif SUCCESS_FLAGS and not COMBAT_REMOTE_THREAD and RE_RegisterAttack and RE_RegisterHit then
+				RE_RegisterAttack:FireServer(cooldown)
+				RE_RegisterHit:FireServer(primaryRootPart, CurrentBladeHits)
+			else
+				ExpandsHitBox({ lastHit })
+				VirtualInputManager:SendMouseButtonEvent(0, 0, 0, true, game, 1)
+				task.wait(0.05)
+				VirtualInputManager:SendMouseButtonEvent(0, 0, 0, false, game, 1)
+			end
+		end
+	end
+
+	function Module.attack(forceOnce: boolean?)
+		if not forceOnce and (not Settings.AutoClick or (tick() - AttackCooldown) <= 1) then
+			return
+		end
+		if not IsAlive(Player.Character) then
+			return
+		end
+
+		local self = Module
+		local character = Player.Character
+		local humanoid = character:FindFirstChildOfClass("Humanoid")
+		if not humanoid then
+			return
+		end
+
+		local equipped = character:FindFirstChildOfClass("Tool")
+		local toolTip = equipped and equipped.ToolTip
+		if not equipped or (toolTip ~= "Gun" and toolTip ~= "Melee" and toolTip ~= "Blox Fruit" and toolTip ~= "Sword") then
+			return
+		end
+
+		local cooldown = equipped:FindFirstChild("Cooldown") and equipped.Cooldown.Value or 0.3
+		if forceOnce or ((tick() - self.Debounce) >= cooldown and CheckStun(toolTip, humanoid)) then
+			local combo = self:GetCombo()
+			if combo >= 4 then
+				cooldown += 0.05
+			end
+			self.Equipped = equipped
+			self.Debounce = if combo >= 4 and toolTip ~= "Gun" then tick() + (cooldown / 2) else tick()
+
+			if toolTip == "Blox Fruit" and not self.NormalClickFruits[equipped.Name] and not self.FruitClick[equipped.Name] then
+				if equipped:FindFirstChild("LeftClickRemote") then
+					equipped.LeftClickRemote:FireServer(Vector3.new(0.01, -500, 0.01), 1)
+				end
+			elseif toolTip == "Blox Fruit" and self.FruitClick[equipped.Name] then
+				self:UseFruitM1(character, equipped, combo)
+			elseif toolTip == "Gun" then
+				if SUCCESS_SHOOT and SHOOT_FUNCTION then
+					self:UseGunShoot(character, equipped)
+				else
+					self:HandlePositionOrTap(equipped)
+				end
+			elseif toolTip == "Melee" or toolTip == "Sword" or self.NormalClickFruits[equipped.Name] then
+				self:UseNormalClick(cooldown)
+			end
+		end
+	end
+
+	table.insert(Connections, Stepped:Connect(function()
+		Module.attack(false)
+	end))
+
+	return Module
+end)()
+
+ENV._FastAttack = FastAttack
+do
+	local UserInputService = game:GetService("UserInputService")
+
+	local function getGuiParent()
+		if gethui then
+			local ok, res = pcall(gethui)
+			if ok and res then
+				return res
+			end
+		end
+		if RunService:IsStudio() then
+			return Player:FindFirstChildOfClass("PlayerGui") or Player:WaitForChild("PlayerGui")
+		end
+		local okCore, core = pcall(function()
+			return game:GetService("CoreGui")
+		end)
+		if okCore and core then
+			return core
+		end
+		return Player:WaitForChild("PlayerGui")
+	end
+
+	local parentGui = getGuiParent()
+	local oldGui = parentGui:FindFirstChild("FastAttackTestUI")
+	if oldGui then
+		oldGui:Destroy()
+	end
+
+	local screenGui = Instance.new("ScreenGui")
+	screenGui.Name = "FastAttackTestUI"
+	screenGui.ResetOnSpawn = false
+	screenGui.ZIndexBehavior = Enum.ZIndexBehavior.Sibling
+	screenGui.Parent = parentGui
+
+	local mainFrame = Instance.new("Frame")
+	mainFrame.Name = "MainFrame"
+	mainFrame.Size = UDim2.fromOffset(250, 210)
+	mainFrame.Position = UDim2.fromOffset(24, 120)
+	mainFrame.BackgroundColor3 = Color3.fromRGB(18, 20, 26)
+	mainFrame.BorderSizePixel = 0
+	mainFrame.Parent = screenGui
+
+	Instance.new("UICorner", mainFrame).CornerRadius = UDim.new(0, 10)
+
+	local stroke = Instance.new("UIStroke")
+	stroke.Color = Color3.fromRGB(0, 220, 255)
+	stroke.Thickness = 1.2
+	stroke.Transparency = 0.25
+	stroke.Parent = mainFrame
+
+	local topBar = Instance.new("Frame")
+	topBar.Size = UDim2.new(1, 0, 0, 34)
+	topBar.BackgroundColor3 = Color3.fromRGB(25, 28, 36)
+	topBar.BorderSizePixel = 0
+	topBar.Parent = mainFrame
+	Instance.new("UICorner", topBar).CornerRadius = UDim.new(0, 10)
+
+	local titleLabel = Instance.new("TextLabel")
+	titleLabel.Size = UDim2.new(1, -66, 1, 0)
+	titleLabel.Position = UDim2.fromOffset(12, 0)
+	titleLabel.BackgroundTransparency = 1
+	titleLabel.Text = "FastAttack Test"
+	titleLabel.TextColor3 = Color3.fromRGB(235, 240, 250)
+	titleLabel.TextSize = 14
+	titleLabel.Font = Enum.Font.GothamBold
+	titleLabel.TextXAlignment = Enum.TextXAlignment.Left
+	titleLabel.Parent = topBar
+
+	local minBtn = Instance.new("TextButton")
+	minBtn.Size = UDim2.fromOffset(24, 24)
+	minBtn.Position = UDim2.new(1, -56, 0.5, -12)
+	minBtn.BackgroundColor3 = Color3.fromRGB(40, 45, 58)
+	minBtn.Text = "-"
+	minBtn.TextColor3 = Color3.fromRGB(255, 255, 255)
+	minBtn.TextSize = 14
+	minBtn.Font = Enum.Font.GothamBold
+	minBtn.Parent = topBar
+	Instance.new("UICorner", minBtn).CornerRadius = UDim.new(0, 6)
+
+	local closeBtn = Instance.new("TextButton")
+	closeBtn.Size = UDim2.fromOffset(24, 24)
+	closeBtn.Position = UDim2.new(1, -28, 0.5, -12)
+	closeBtn.BackgroundColor3 = Color3.fromRGB(185, 50, 65)
+	closeBtn.Text = "X"
+	closeBtn.TextColor3 = Color3.fromRGB(255, 255, 255)
+	closeBtn.TextSize = 12
+	closeBtn.Font = Enum.Font.GothamBold
+	closeBtn.Parent = topBar
+	Instance.new("UICorner", closeBtn).CornerRadius = UDim.new(0, 6)
+
+	local content = Instance.new("Frame")
+	content.Size = UDim2.new(1, -16, 1, -44)
+	content.Position = UDim2.fromOffset(8, 38)
+	content.BackgroundTransparency = 1
+	content.Parent = mainFrame
+
+	local layout = Instance.new("UIListLayout")
+	layout.Padding = UDim.new(0, 6)
+	layout.SortOrder = Enum.SortOrder.LayoutOrder
+	layout.Parent = content
+
+	local function makeButton(text: string, bgColor: Color3, order: number)
+		local btn = Instance.new("TextButton")
+		btn.Size = UDim2.new(1, 0, 0, 30)
+		btn.BackgroundColor3 = bgColor
+		btn.Text = text
+		btn.TextColor3 = Color3.fromRGB(245, 248, 255)
+		btn.TextSize = 13
+		btn.Font = Enum.Font.GothamSemibold
+		btn.LayoutOrder = order
+		btn.Parent = content
+		Instance.new("UICorner", btn).CornerRadius = UDim.new(0, 7)
+		return btn
+	end
+
+	local autoBtn = makeButton("Auto Attack: OFF", Color3.fromRGB(45, 50, 65), 1)
+	local mobsBtn = makeButton("Target Mobs: ON", Color3.fromRGB(25, 110, 130), 2)
+	local oneHitBtn = makeButton("Test 1 Hit (Mobs gần)", Color3.fromRGB(35, 85, 145), 3)
+
+	local distRow = Instance.new("Frame")
+	distRow.Size = UDim2.new(1, 0, 0, 30)
+	distRow.BackgroundColor3 = Color3.fromRGB(27, 30, 40)
+	distRow.LayoutOrder = 4
+	distRow.Parent = content
+	Instance.new("UICorner", distRow).CornerRadius = UDim.new(0, 7)
+
+	local distLabel = Instance.new("TextLabel")
+	distLabel.Size = UDim2.new(1, -64, 1, 0)
+	distLabel.Position = UDim2.fromOffset(10, 0)
+	distLabel.BackgroundTransparency = 1
+	distLabel.Text = "Range: " .. tostring(FastAttack.Distance)
+	distLabel.TextColor3 = Color3.fromRGB(210, 220, 235)
+	distLabel.TextSize = 13
+	distLabel.Font = Enum.Font.Gotham
+	distLabel.TextXAlignment = Enum.TextXAlignment.Left
+	distLabel.Parent = distRow
+
+	local minusBtn = Instance.new("TextButton")
+	minusBtn.Size = UDim2.fromOffset(26, 22)
+	minusBtn.Position = UDim2.new(1, -58, 0.5, -11)
+	minusBtn.BackgroundColor3 = Color3.fromRGB(50, 56, 72)
+	minusBtn.Text = "-"
+	minusBtn.TextColor3 = Color3.fromRGB(255, 255, 255)
+	minusBtn.Font = Enum.Font.GothamBold
+	minusBtn.Parent = distRow
+	Instance.new("UICorner", minusBtn).CornerRadius = UDim.new(0, 5)
+
+	local plusBtn = Instance.new("TextButton")
+	plusBtn.Size = UDim2.fromOffset(26, 22)
+	plusBtn.Position = UDim2.new(1, -30, 0.5, -11)
+	plusBtn.BackgroundColor3 = Color3.fromRGB(50, 56, 72)
+	plusBtn.Text = "+"
+	plusBtn.TextColor3 = Color3.fromRGB(255, 255, 255)
+	plusBtn.Font = Enum.Font.GothamBold
+	plusBtn.Parent = distRow
+	Instance.new("UICorner", plusBtn).CornerRadius = UDim.new(0, 5)
+
+	autoBtn.MouseButton1Click:Connect(function()
+		Settings.AutoClick = not Settings.AutoClick
+		autoBtn.Text = Settings.AutoClick and "Auto Attack: ON" or "Auto Attack: OFF"
+		autoBtn.BackgroundColor3 = Settings.AutoClick and Color3.fromRGB(20, 145, 95) or Color3.fromRGB(45, 50, 65)
+	end)
+
+	mobsBtn.MouseButton1Click:Connect(function()
+		FastAttack.attackMobs = not FastAttack.attackMobs
+		mobsBtn.Text = FastAttack.attackMobs and "Target Mobs: ON" or "Target Mobs: OFF"
+		mobsBtn.BackgroundColor3 = FastAttack.attackMobs and Color3.fromRGB(25, 110, 130) or Color3.fromRGB(65, 45, 50)
+	end)
+
+	oneHitBtn.MouseButton1Click:Connect(function()
+		FastAttack.attack(true)
+	end)
+
+	minusBtn.MouseButton1Click:Connect(function()
+		FastAttack.Distance = math.max(15, FastAttack.Distance - 15)
+		distLabel.Text = "Range: " .. tostring(FastAttack.Distance)
+	end)
+
+	plusBtn.MouseButton1Click:Connect(function()
+		FastAttack.Distance = math.min(350, FastAttack.Distance + 15)
+		distLabel.Text = "Range: " .. tostring(FastAttack.Distance)
+	end)
+
+	local minimized = false
+	minBtn.MouseButton1Click:Connect(function()
+		minimized = not minimized
+		content.Visible = not minimized
+		mainFrame.Size = minimized and UDim2.fromOffset(250, 34) or UDim2.fromOffset(250, 210)
+		minBtn.Text = minimized and "+" or "-"
+	end)
+
+	closeBtn.MouseButton1Click:Connect(function()
+		Settings.AutoClick = false
+		for i = #Connections, 1, -1 do
+			local conn = table.remove(Connections, i)
+			if conn and conn.Disconnect then
+				conn:Disconnect()
+			end
+		end
+		screenGui:Destroy()
+	end)
+
+	local dragging = false
+	local dragStart, startPos
+
+	topBar.InputBegan:Connect(function(input)
+		if input.UserInputType == Enum.UserInputType.MouseButton1 or input.UserInputType == Enum.UserInputType.Touch then
+			dragging = true
+			dragStart = input.Position
+			startPos = mainFrame.Position
+		end
+	end)
+
+	topBar.InputEnded:Connect(function(input)
+		if input.UserInputType == Enum.UserInputType.MouseButton1 or input.UserInputType == Enum.UserInputType.Touch then
+			dragging = false
+		end
+	end)
+
+	UserInputService.InputChanged:Connect(function(input)
+		if dragging and (input.UserInputType == Enum.UserInputType.MouseMovement or input.UserInputType == Enum.UserInputType.Touch) then
+			local delta = input.Position - dragStart
+			mainFrame.Position = UDim2.fromOffset(startPos.X.Offset + delta.X, startPos.Y.Offset + delta.Y)
+		end
+	end)
+end
