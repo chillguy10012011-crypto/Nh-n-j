@@ -1,0 +1,537 @@
+--killaura--
+local Players = game:GetService("Players")
+local CollectionService = game:GetService("CollectionService")
+
+local _ENV = (getgenv or getrenv or getfenv)()
+local Player = Players.LocalPlayer
+local Enemies = workspace:WaitForChild("Enemies")
+local SeaBeasts = workspace:WaitForChild("SeaBeasts")
+local Boats = workspace:WaitForChild("Boats")
+
+local KILLAURA_TAG: string = _ENV._KillAura_Tag or `k{math.random(120, 2e4)}t`
+_ENV._KillAura_Tag = KILLAURA_TAG
+
+local sethiddenproperty = sethiddenproperty or function(...) return ... end
+
+local function IsAlive(Character)
+	if not Character then return false end
+	local Humanoid = Character:FindFirstChild("Humanoid")
+	if not Humanoid and Character.Parent == Boats then
+		return true
+	elseif Character.Parent == SeaBeasts then
+		Humanoid = Character:FindFirstChild("Health")
+	end
+	if Humanoid then
+		return Humanoid[if Humanoid.ClassName == "Humanoid" then "Health" else "Value"] > 0
+	end
+	return false
+end
+
+local function KillAura(Distance: number?, Name: string?)
+	Distance = Distance or 500
+	local EnemyList = Enemies:GetChildren()
+
+	for i = 1, #EnemyList do
+		local Enemy = EnemyList[i]
+		local PrimaryPart = Enemy.PrimaryPart
+
+		if (not Name or Enemy.Name == Name) and PrimaryPart and not Enemy:HasTag(KILLAURA_TAG) then
+			if IsAlive(Enemy) and Player:DistanceFromCharacter(PrimaryPart.Position) < Distance then
+				Enemy:AddTag(KILLAURA_TAG)
+			end
+		end
+	end
+end
+
+local function OnKillAuraTagged(Enemy)
+	local Humanoid = Enemy:FindFirstChild("Humanoid")
+	local RootPart = Enemy:FindFirstChild("HumanoidRootPart")
+
+	pcall(function()
+		sethiddenproperty(Player, "SimulationRadius", 112412400000)
+		sethiddenproperty(Player, "MaxSimulationRadius", 112412400000)
+	end)
+
+	if Humanoid and RootPart then
+		Humanoid.Health = 0
+		task.wait()
+		Enemy:RemoveTag(KILLAURA_TAG)
+	end
+end
+
+CollectionService:GetInstanceAddedSignal(KILLAURA_TAG):Connect(OnKillAuraTagged)
+--Fastattack--
+local VirtualInputManager = game:GetService("VirtualInputManager")
+local ReplicatedStorage = game:GetService("ReplicatedStorage")
+local RunService = game:GetService("RunService")
+local Players = game:GetService("Players")
+
+local Player = Players.LocalPlayer
+local Stepped = RunService.Stepped
+
+local Characters = workspace:WaitForChild("Characters")
+local SeaBeasts = workspace:WaitForChild("SeaBeasts")
+local Enemies = workspace:WaitForChild("Enemies")
+local Boats = workspace:WaitForChild("Boats")
+
+local Remotes = ReplicatedStorage:WaitForChild("Remotes")
+local GunValidator: RemoteEvent = Remotes:WaitForChild("Validator2")
+local Modules = ReplicatedStorage:WaitForChild("Modules")
+local Net = Modules:WaitForChild("Net")
+
+local RE_RegisterAttack: RemoteEvent = Net:WaitForChild("RE/RegisterAttack")
+local RE_ShootGunEvent: RemoteEvent = Net:WaitForChild("RE/ShootGunEvent")
+local RE_RegisterHit: RemoteEvent = Net:WaitForChild("RE/RegisterHit")
+
+local EXECUTOR_NAME = string.upper(if identifyexecutor then identifyexecutor() else "NULL")
+local IS_BLACKLISTED_EXECUTOR = table.find({"NULL", "XENO", "SWIFT", "JJSPLOIT"}, EXECUTOR_NAME)
+local hookfunction = (not IS_BLACKLISTED_EXECUTOR and hookfunction) or function(...) return ... end
+local setupvalue = setupvalue or (debug and debug.setupvalue)
+local getupvalue = getupvalue or (debug and debug.getupvalue)
+
+local function SafeRequire(inst)
+	if not inst then return nil end
+	local ok, mod = pcall(require, inst)
+	return ok and mod or nil
+end
+
+local function IsAlive(Character)
+	if not Character then return false end
+	local Humanoid = Character:FindFirstChild("Humanoid")
+	if not Humanoid and Character.Parent == Boats then
+		return true
+	elseif Character.Parent == SeaBeasts then
+		Humanoid = Character:FindFirstChild("Health")
+	end
+	if Humanoid then
+		return Humanoid[if Humanoid.ClassName == "Humanoid" then "Health" else "Value"] > 0
+	end
+	return false
+end
+
+local function CheckPlayerAlly(__Player: Player): boolean
+	if tostring(__Player.Team) == "Marines" and __Player.Team == Player.Team then
+		return false
+	elseif __Player:HasTag(`Ally{Player.Name}`) or Player:HasTag(`Ally{__Player.Name}`) then
+		return false
+	end
+	return true
+end
+
+local FastAttack = {
+	Enabled = false, -- Bật/tắt nhanh hoặc nối với biến Settings của code chính
+	AttackCooldown = 0,
+	Distance = 55,
+	attackMobs = true,
+	attackPlayers = true,
+	Equipped = nil,
+	Debounce = 0,
+	ComboDebounce = 0,
+	ShootDebounce = 0,
+	M1Combo = 0,
+	Overheat = {
+		["Dragonstorm"] = {
+			MaxOverheat = 3,
+			Cooldown = 0,
+			TotalOverheat = 0,
+			Distance = 250,
+			Shooting = false
+		}
+	},
+	ShootsPerTarget = {
+		["Dual Flintlock"] = 2
+	},
+	SpecialShoots = {
+		["Skull Guitar"] = "TAP",
+		["Bazooka"] = "Position",
+		["Cannon"] = "Position",
+		["Dragonstorm"] = "Overheat"
+	},
+	FruitClick = {
+		["Blade-Blade"] = true,
+		["Gas-Gas"] = true
+	},
+	NormalClickFruits = {
+		["Light-Light"] = true,
+		["Ice-Ice"] = true
+	}
+}
+
+local FlagsMod = SafeRequire(Modules:FindFirstChild("Flags"))
+local SUCCESS_FLAGS = FlagsMod ~= nil
+local COMBAT_REMOTE_THREAD = (FlagsMod and FlagsMod.COMBAT_REMOTE_THREAD) or false
+
+local ControllersFolder = ReplicatedStorage:FindFirstChild("Controllers")
+local CombatController = SafeRequire(ControllersFolder and ControllersFolder:FindFirstChild("CombatController"))
+local SUCCESS_SHOOT, SHOOT_FUNCTION = pcall(function()
+	if not (CombatController and CombatController.Attack and getupvalue) then return nil end
+	return getupvalue(CombatController.Attack, 9)
+end)
+
+local HIT_FUNCTION
+task.defer(function()
+	if getsenv then
+		pcall(function()
+			local env = (getmenv or getsenv)(Net)
+			HIT_FUNCTION = env and env._G and env._G.SendHitsToServer
+		end)
+	end
+end)
+
+FastAttack.ShootsFunctions = {
+	["Skull Guitar"] = function(self, Equipped: Tool, Position: Vector3)
+		local humanoid = Equipped.Parent and Equipped.Parent:FindFirstChildOfClass("Humanoid")
+		if humanoid then
+			for _, v in ipairs(humanoid:GetChildren()) do
+				if v:IsA("RemoteFunction") and v.Name == "" then
+					v:InvokeServer("TAP", Position)
+				end
+			end
+		end
+	end
+}
+
+local CurrentBladeHits = {}
+local MyRootPartPosition = nil
+local NoAttackBelowDebounce = 0
+local BelowHealthPercent = 0
+
+local function ExpandsHitBox(EnemiesList)
+	for i = 1, #EnemiesList do
+		if EnemiesList[i][2] then
+			EnemiesList[i][2].Size = Vector3.one * 50
+			EnemiesList[i][2].Transparency = 1
+		end
+	end
+end
+
+local function CheckStun(ToolTip: string, Character: Model, Humanoid: Humanoid): boolean
+	if Humanoid.Sit and (ToolTip == "Sword" or ToolTip == "Melee" or ToolTip == "Gun") then
+		return false
+	end
+	return true
+end
+
+local function NewBladeHit(RootPart: BasePart, Character: Model)
+	table.insert(CurrentBladeHits, { Character, RootPart })
+end
+
+local function GetMaxHits(Character)
+	if Character and Character:FindFirstChild("HumanoidRootPart") and Character.HumanoidRootPart:FindFirstChild("Buddha") then
+		return 10
+	end
+	return 1
+end
+
+local function ProcessSeaEventsHits(Distance)
+	for _, SeaBeast in SeaBeasts:GetChildren() do
+		local BasePart = SeaBeast:FindFirstChildOfClass("MeshPart")
+		if IsAlive(SeaBeast) and BasePart and MyRootPartPosition and (MyRootPartPosition - BasePart.Position).Magnitude < Distance then
+			NewBladeHit(BasePart, SeaBeast)
+		end
+	end
+
+	for _, Boat in Enemies:GetChildren() do
+		if not Boat:GetAttribute("IsBoat") then continue end
+		local BasePart = Boat:FindFirstChildOfClass("MeshPart")
+		if IsAlive(Boat) and BasePart and MyRootPartPosition and (MyRootPartPosition - BasePart.Position).Magnitude < Distance then
+			NewBladeHit(BasePart, Boat)
+		end
+	end
+end
+
+local function CanChangeGunTarget(Target, Enemy)
+	if Enemy.Parent == SeaBeasts then
+		return true
+	elseif Target.Parent ~= SeaBeasts and Enemy:GetAttribute("RaidBoss") then
+		return true
+	elseif Target.Parent ~= SeaBeasts and not Enemy:GetAttribute("IsBoat") then
+		return true
+	elseif Target.Parent ~= SeaBeasts and Enemy:GetAttribute("IsBoat") then
+		return true
+	end
+	return false
+end
+
+local function ConvertToGunHits()
+	local Target, Hitbox
+	for index = 1, #CurrentBladeHits do
+		local Hit = CurrentBladeHits[index]
+		if not Target or CanChangeGunTarget(Target, Hit[1]) then
+			Hitbox, Target = Hit[2], Hit[1]
+		end
+	end
+	if not Hitbox then return nil, nil end
+	CurrentBladeHits = { Hitbox, math.random() }
+	return Hitbox.Position, Hitbox
+end
+
+local function ProcessHits(List: Folder, Distance: number)
+	local MyCharacter = Player.Character
+	if not MyRootPartPosition then return end
+	local Targets = List:GetChildren()
+	local MaxHits = GetMaxHits(MyCharacter) + 1
+
+	for i = 1, #Targets do
+		if #CurrentBladeHits >= MaxHits then break end
+		local Character = Targets[i]
+		if Character == MyCharacter or Character:GetAttribute("IsBoat") or not IsAlive(Character) then continue end
+		local RootPart = Character.PrimaryPart
+
+		if (tick() - NoAttackBelowDebounce) <= 1 then
+			local Humanoid = Character:FindFirstChildOfClass("Humanoid")
+			if Humanoid and (Humanoid.Health / Humanoid.MaxHealth * 100) <= BelowHealthPercent then
+				continue
+			end
+		end
+
+		local TargetPlayer = Players:GetPlayerFromCharacter(Character)
+		if RootPart and (Character.Parent ~= Characters or (TargetPlayer and CheckPlayerAlly(TargetPlayer))) then
+			if (MyRootPartPosition - RootPart.Position).Magnitude <= Distance then
+				NewBladeHit(RootPart, Character)
+			end
+		end
+	end
+end
+
+function FastAttack:DontAttackBelowPercent(Percent: number): boolean
+	if SUCCESS_FLAGS and not COMBAT_REMOTE_THREAD or SUCCESS_FLAGS and COMBAT_REMOTE_THREAD and HIT_FUNCTION then
+		BelowHealthPercent = Percent
+		NoAttackBelowDebounce = tick()
+		return true
+	end
+	return false
+end
+
+function FastAttack:UpdateBladeHits(Distance: number?, Anything: boolean?, SeasEvents: boolean?)
+	Distance = Distance or self.Distance
+	CurrentBladeHits = {}
+
+	if Anything or self.attackMobs then
+		ProcessHits(Enemies, Distance)
+	end
+	if Anything or self.attackPlayers then
+		ProcessHits(Characters, Distance)
+	end
+	if SeasEvents then
+		ProcessSeaEventsHits(Distance)
+	end
+end
+
+function FastAttack:GetClosestEnemy(Distance: number?)
+	self:UpdateBladeHits(Distance, true)
+	local bestDist, Closest = math.huge, nil
+	for i = 1, #CurrentBladeHits do
+		local part = CurrentBladeHits[i][2]
+		if part and MyRootPartPosition then
+			local Magnitude = (MyRootPartPosition - part.Position).Magnitude
+			if Magnitude <= bestDist then
+				bestDist, Closest = Magnitude, part
+			end
+		end
+	end
+	return Closest
+end
+
+function FastAttack:GetCombo(): number
+	local Combo = if tick() - self.ComboDebounce <= 0.4 then self.M1Combo else 0
+	Combo = if Combo >= 4 then 1 else Combo + 1
+	self.ComboDebounce = tick()
+	self.M1Combo = Combo
+	return Combo
+end
+
+function FastAttack:UseFruitM1(Character: Model, Equipped: Tool, Combo: number)
+	local root = Character:FindFirstChild("HumanoidRootPart")
+	if not root then return end
+	local MyPosition = root.Position
+	local _Enemies = Enemies:GetChildren()
+
+	for i = 1, #_Enemies do
+		local Enemy = _Enemies[i]
+		local RootPart = IsAlive(Enemy) and Enemy.PrimaryPart
+		if RootPart and (RootPart.Position - MyPosition).Magnitude <= 55 then
+			Equipped.LeftClickRemote:FireServer((RootPart.Position - MyPosition).Unit, Combo)
+		end
+	end
+end
+
+function FastAttack:UseNormalClick(Cooldown: number)
+	local root = Player.Character and Player.Character:FindFirstChild("HumanoidRootPart")
+	if not root then return end
+	MyRootPartPosition = root.Position
+	self:UpdateBladeHits()
+
+	if #CurrentBladeHits > 0 then
+		local lastHit = table.remove(CurrentBladeHits)
+		local PrimaryRootPart = lastHit and lastHit[2]
+		if not PrimaryRootPart then return end
+
+		if SUCCESS_FLAGS and COMBAT_REMOTE_THREAD and HIT_FUNCTION then
+			RE_RegisterAttack:FireServer(Cooldown)
+			HIT_FUNCTION(PrimaryRootPart, CurrentBladeHits)
+		elseif SUCCESS_FLAGS and not COMBAT_REMOTE_THREAD then
+			RE_RegisterAttack:FireServer(Cooldown)
+			RE_RegisterHit:FireServer(PrimaryRootPart, CurrentBladeHits)
+		else
+			ExpandsHitBox({ { lastHit[1], PrimaryRootPart } })
+			VirtualInputManager:SendMouseButtonEvent(0, 0, 0, true, game, 1); task.wait(0.05)
+			VirtualInputManager:SendMouseButtonEvent(0, 0, 0, false, game, 1)
+		end
+	end
+end
+
+function FastAttack:GetValidator2()
+	local v53 = getupvalue(SHOOT_FUNCTION, 13)
+	local v54 = getupvalue(SHOOT_FUNCTION, 14)
+	local v55 = getupvalue(SHOOT_FUNCTION, 15)
+	local v56 = getupvalue(SHOOT_FUNCTION, 16)
+	local v57 = getupvalue(SHOOT_FUNCTION, 17)
+	local v58 = getupvalue(SHOOT_FUNCTION, 18)
+	local v59 = getupvalue(SHOOT_FUNCTION, 19)
+
+	local v93 = v53 * v54
+	local v96 = (v55 * v54 + v53 * v56) % v57
+
+	v96 = (v96 * v57 + v93) % v58
+	v55 = math.floor(v96 / v57)
+	v53 = v96 - v55 * v57
+	v59 = v59 + 1
+
+	setupvalue(SHOOT_FUNCTION, 13, v53)
+	setupvalue(SHOOT_FUNCTION, 15, v55)
+	setupvalue(SHOOT_FUNCTION, 19, v59)
+
+	return math.floor(v96 / v58 * 16777215), v59
+end
+
+local function IsValidTarget(Target)
+	if not (Target and Target.Parent) then return false end
+	if IsAlive(Target.Parent) then return true end
+	if Target:FindFirstChild("Health") and Target.Health.Value > 0 then return true end
+	return false
+end
+
+function FastAttack:ShootWithValidation(Position, Targets)
+	local Equipped = Player.Character and Player.Character:FindFirstChildOfClass("Tool")
+	if not Equipped or Equipped.ToolTip ~= "Gun" then return end
+	Equipped:SetAttribute("LocalTotalShots", (Equipped:GetAttribute("LocalTotalShots") or 0) + 1)
+	GunValidator:FireServer(self:GetValidator2())
+	if Targets then
+		RE_ShootGunEvent:FireServer(Position, Targets)
+	else
+		RE_ShootGunEvent:FireServer(Position)
+	end
+end
+
+function FastAttack:HandleOverheat(Equipped, Data)
+	if Data.Shooting then return end
+	local seaBeast = nil
+	if workspace:FindFirstChild("SeaBeasts") then
+		for _, v in pairs(workspace.SeaBeasts:GetChildren()) do
+			if v:IsA("Model") and string.find(v.Name, "SeaBeast") then
+				seaBeast = v
+				break
+			end
+		end
+	end
+	if seaBeast then
+		self:UpdateBladeHits(500, false, true)
+	else
+		self:UpdateBladeHits(Data.Distance, false, true)
+	end
+	if #CurrentBladeHits == 0 then return end
+	local Position, PrimaryPart = ConvertToGunHits()
+	if not Position or not IsValidTarget(PrimaryPart) then return end
+	Data.Shooting = true
+	while Equipped and Equipped.Parent == Player.Character and Data.TotalOverheat < Data.MaxOverheat do
+		if not IsValidTarget(PrimaryPart) then task.wait() break end
+		self:ShootWithValidation(PrimaryPart.Position, { PrimaryPart })
+		Data.TotalOverheat += task.wait(Data.Cooldown)
+	end
+	while Data.TotalOverheat > 0 do
+		Data.TotalOverheat = math.clamp(Data.TotalOverheat - task.wait(), 0, Data.MaxOverheat)
+	end
+	Data.Shooting = false
+end
+
+function FastAttack:HandleNormal(Equipped)
+	self:UpdateBladeHits(100, false, true)
+	if #CurrentBladeHits == 0 then return end
+	local Position, PrimaryPart = ConvertToGunHits()
+	if not Position or not (PrimaryPart and PrimaryPart.Parent) then return end
+	local shoots = self.ShootsPerTarget[Equipped.Name] or 1
+	for _ = 1, shoots do
+		self:ShootWithValidation(Position, CurrentBladeHits)
+	end
+end
+
+function FastAttack:HandlePositionOrTap(Equipped)
+	local Target = self:GetClosestEnemy(100)
+	if not IsValidTarget(Target) then return end
+	if self.ShootsFunctions[Equipped.Name] then
+		return self.ShootsFunctions[Equipped.Name](self, Equipped, Target.Position)
+	end
+	self:ShootWithValidation(Target.Position)
+end
+
+function FastAttack:UseGunShoot(Character, Equipped)
+	if not Equipped.Enabled then return end
+	local root = Character and Character:FindFirstChild("HumanoidRootPart")
+	if not root then return end
+	MyRootPartPosition = root.Position
+	local ShootType = self.SpecialShoots[Equipped.Name] or "Normal"
+	if ShootType == "Overheat" then
+		return self:HandleOverheat(Equipped, self.Overheat[Equipped.Name])
+	elseif ShootType == "Normal" then
+		return self:HandleNormal(Equipped)
+	elseif ShootType == "Position" or (ShootType == "TAP" and Equipped:FindFirstChild("RemoteEvent")) then
+		return self:HandlePositionOrTap(Equipped)
+	end
+end
+
+function FastAttack.attack()
+	local active = FastAttack.Enabled or (type(Settings) == "table" and Settings.AutoClick)
+	if not active or (tick() - FastAttack.AttackCooldown) <= 1 then return end
+	if not IsAlive(Player.Character) then return end
+
+	local self = FastAttack
+	local Character = Player.Character
+	local Humanoid = Character:FindFirstChildOfClass("Humanoid")
+	if not Humanoid then return end
+
+	local Equipped = Character:FindFirstChildOfClass("Tool")
+	local ToolTip = Equipped and Equipped.ToolTip
+
+	if not Equipped or (ToolTip ~= "Gun" and ToolTip ~= "Melee" and ToolTip ~= "Blox Fruit" and ToolTip ~= "Sword") then
+		return nil
+	end
+
+	local Cooldown = Equipped:FindFirstChild("Cooldown") and Equipped.Cooldown.Value or 0.3
+
+	if (tick() - self.Debounce) >= Cooldown and CheckStun(ToolTip, Character, Humanoid) then
+		local Combo = self:GetCombo()
+		if Combo >= 4 then Cooldown += 0.05 end
+
+		self.Equipped = Equipped
+		self.Debounce = if Combo >= 4 and ToolTip ~= "Gun" then tick() + (Cooldown / 2) else tick()
+
+		if ToolTip == "Blox Fruit" and not self.NormalClickFruits[Equipped.Name] and not self.FruitClick[Equipped.Name] then
+			if Equipped:FindFirstChild("LeftClickRemote") then
+				Equipped.LeftClickRemote:FireServer(Vector3.new(0.01, -500, 0.01), 1)
+			end
+		elseif ToolTip == "Blox Fruit" and self.FruitClick[Equipped.Name] then
+			if Equipped:FindFirstChild("LeftClickRemote") then
+				self:UseFruitM1(Character, Equipped, Combo)
+			end
+		elseif ToolTip == "Gun" then
+			if SUCCESS_SHOOT and SHOOT_FUNCTION then
+				self:UseGunShoot(Character, Equipped)
+			end
+		elseif ToolTip == "Melee" or ToolTip == "Sword" or self.NormalClickFruits[Equipped.Name] then
+			self:UseNormalClick(Cooldown)
+		end
+	end
+end
+
+Stepped:Connect(FastAttack.attack)
