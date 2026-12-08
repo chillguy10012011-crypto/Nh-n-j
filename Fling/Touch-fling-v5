@@ -1,7 +1,6 @@
--- Phần 1: Khởi tạo Giao diện, Ô Bán kính, Danh sách Người chơi & Trạng thái Hệ thống
+-- Phần 1: Khởi tạo Giao diện, Bán kính Khối cầu, Danh sách Người chơi & Trạng thái Hệ thống
 local Players = game:GetService("Players")
 local RunService = game:GetService("RunService")
-local Workspace = game:GetService("Workspace")
 
 local plr = Players.LocalPlayer
 local gui = plr:WaitForChild("PlayerGui")
@@ -39,7 +38,7 @@ local title = Instance.new("TextLabel")
 title.Size = UDim2.new(1, 0, 0, 30)
 title.BackgroundColor3 = Color3.fromRGB(25, 25, 25)
 title.TextColor3 = Color3.fromRGB(0, 255, 100)
-title.Text = "  Lite Fling Hub + Sphere Cam"
+title.Text = "  Lite Fling Hub + Neon & Sphere"
 title.TextSize = 13
 title.Font = Enum.Font.GothamBold
 title.TextXAlignment = Enum.TextXAlignment.Left
@@ -90,7 +89,7 @@ btnStroke.Color = Color3.fromRGB(255, 50, 50)
 btnStroke.Thickness = 2
 btnStroke.Parent = btn
 
--- Khu vực cài đặt cấu hình Khối cầu & Target
+-- Khu vực cài đặt cấu hình (Bán kính khối cầu, Trước/Sau, Thời gian, Chế độ)
 local configFrame = Instance.new("Frame")
 configFrame.Size = UDim2.new(1, -16, 0, 55)
 configFrame.Position = UDim2.new(0, 8, 0, 74)
@@ -98,33 +97,32 @@ configFrame.BackgroundColor3 = Color3.fromRGB(20, 20, 20)
 configFrame.Parent = frm
 Instance.new("UICorner", configFrame).CornerRadius = UDim.new(0, 6)
 
--- Ô chỉnh bán kính khối cầu (Studs) - thay cho ô khoảng cách cũ
+-- Ô chỉnh bán kính khối cầu (Studs) - thay cho ô khoảng cách trước đó
 local radiusBox = Instance.new("TextBox")
-radiusBox.Size = UDim2.new(0, 82, 0, 22)
+radiusBox.Size = UDim2.new(0, 75, 0, 22)
 radiusBox.Position = UDim2.new(0, 5, 0, 4)
 radiusBox.BackgroundColor3 = Color3.fromRGB(35, 35, 35)
 radiusBox.TextColor3 = Color3.fromRGB(255, 255, 255)
-radiusBox.Text = "6"
+radiusBox.Text = "5"
 radiusBox.PlaceholderText = "Bán kính"
 radiusBox.TextSize = 11
 radiusBox.Font = Enum.Font.Gotham
 radiusBox.Parent = configFrame
 Instance.new("UICorner", radiusBox).CornerRadius = UDim.new(0, 4)
 
--- Nhãn trạng thái Khối cầu / Cam
-local sphereInfoBtn = Instance.new("TextButton")
-sphereInfoBtn.Size = UDim2.new(0, 68, 0, 22)
-sphereInfoBtn.Position = UDim2.new(0, 92, 0, 4)
-sphereInfoBtn.BackgroundColor3 = Color3.fromRGB(35, 55, 45)
-sphereInfoBtn.TextColor3 = Color3.fromRGB(0, 255, 140)
-sphereInfoBtn.Text = "Cầu: Tâm"
-sphereInfoBtn.TextSize = 10
-sphereInfoBtn.Font = Enum.Font.GothamBold
-sphereInfoBtn.Active = false
-sphereInfoBtn.Parent = configFrame
-Instance.new("UICorner", sphereInfoBtn).CornerRadius = UDim.new(0, 4)
+-- Nút chỉnh loại Trước / Sau (giữ giao diện tương thích)
+local sideBtn = Instance.new("TextButton")
+sideBtn.Size = UDim2.new(0, 75, 0, 22)
+sideBtn.Position = UDim2.new(0, 85, 0, 4)
+sideBtn.BackgroundColor3 = Color3.fromRGB(40, 40, 40)
+sideBtn.TextColor3 = Color3.fromRGB(0, 255, 100)
+sideBtn.Text = "Loại: Trước"
+sideBtn.TextSize = 11
+sideBtn.Font = Enum.Font.GothamBold
+sideBtn.Parent = configFrame
+Instance.new("UICorner", sideBtn).CornerRadius = UDim.new(0, 4)
 
--- Ô chỉnh thời gian (Giây) dành cho chế độ 2
+-- Ô chỉnh thời gian (Giây) dành cho chế độ 2 (Đa)
 local timeBox = Instance.new("TextBox")
 timeBox.Size = UDim2.new(0, 92, 0, 22)
 timeBox.Position = UDim2.new(0, 165, 0, 4)
@@ -137,9 +135,9 @@ timeBox.Font = Enum.Font.Gotham
 timeBox.Parent = configFrame
 Instance.new("UICorner", timeBox).CornerRadius = UDim.new(0, 4)
 
--- Nút Chuyển Chế độ (Chế độ 1 / Chế độ 2)
+-- Nút Chuyển Chế độ (Chế độ 1: Đơn / Chế độ 2: Đa)
 local modeBtn = Instance.new("TextButton")
-modeBtn.Size = UDim2.new(0, 115, 0, 22)
+modeBtn.Size = UDim2.new(0, 92, 0, 22)
 modeBtn.Position = UDim2.new(0, 5, 0, 29)
 modeBtn.BackgroundColor3 = Color3.fromRGB(50, 40, 80)
 modeBtn.TextColor3 = Color3.fromRGB(255, 255, 255)
@@ -149,10 +147,22 @@ modeBtn.Font = Enum.Font.GothamBold
 modeBtn.Parent = configFrame
 Instance.new("UICorner", modeBtn).CornerRadius = UDim.new(0, 4)
 
+-- Nút chuyển loại bám: TP / Ngồi
+local actionTypeBtn = Instance.new("TextButton")
+actionTypeBtn.Size = UDim2.new(0, 74, 0, 22)
+actionTypeBtn.Position = UDim2.new(0, 101, 0, 29)
+actionTypeBtn.BackgroundColor3 = Color3.fromRGB(35, 65, 95)
+actionTypeBtn.TextColor3 = Color3.fromRGB(120, 220, 255)
+actionTypeBtn.Text = "Kiểu: TP"
+actionTypeBtn.TextSize = 10
+actionTypeBtn.Font = Enum.Font.GothamBold
+actionTypeBtn.Parent = configFrame
+Instance.new("UICorner", actionTypeBtn).CornerRadius = UDim.new(0, 4)
+
 -- Nút White list / Black list (Chỉ hiện ở Chế độ 2)
 local listTypeBtn = Instance.new("TextButton")
-listTypeBtn.Size = UDim2.new(0, 132, 0, 22)
-listTypeBtn.Position = UDim2.new(0, 125, 0, 29)
+listTypeBtn.Size = UDim2.new(0, 80, 0, 22)
+listTypeBtn.Position = UDim2.new(0, 179, 0, 29)
 listTypeBtn.BackgroundColor3 = Color3.fromRGB(40, 80, 40)
 listTypeBtn.TextColor3 = Color3.fromRGB(255, 255, 255)
 listTypeBtn.Text = "White list"
@@ -176,13 +186,13 @@ local uiListLayout = Instance.new("UIListLayout", playerScroll)
 uiListLayout.SortOrder = Enum.SortOrder.LayoutOrder
 uiListLayout.Padding = UDim.new(0, 3)
 
--- Nút số 2 ở dưới: Bật/Tắt Fling + Dịch chuyển ngẫu nhiên trong khối cầu quanh target + Cam theo target
+-- Nút 2 phía dưới: Bật/Tắt Target Sphere Fling + Auto Fling + Camera Target
 local tpBtn = Instance.new("TextButton")
 tpBtn.Size = UDim2.new(1, -16, 0, 28)
 tpBtn.Position = UDim2.new(0, 8, 0, 248)
 tpBtn.BackgroundColor3 = Color3.fromRGB(30, 30, 30)
 tpBtn.TextColor3 = Color3.fromRGB(255, 255, 255)
-tpBtn.Text = "Sphere Fling TP: OFF"
+tpBtn.Text = "Target Sphere: OFF"
 tpBtn.TextSize = 12
 tpBtn.Font = Enum.Font.GothamBold
 tpBtn.Parent = frm
@@ -191,23 +201,30 @@ local tpStroke = Instance.new("UIStroke")
 tpStroke.Color = Color3.fromRGB(255, 50, 50)
 tpStroke.Thickness = 2
 tpStroke.Parent = tpBtn
--- Phần 2: Logic Xử lý (Fling, Khối cầu Ngẫu nhiên, Camera Theo Target & Giao diện Player)
+-- Phần 2: Logic Xử lý (Fling, Khối cầu quanh Target, Đường thẳng ngẫu nhiên, Camera & Danh sách Player)
 local isFlinging = false
 local flingConn = nil
 local isMinimized = false
 local neonBox = nil
+local targetSphere = nil
 local isSwitchingTarget = false
 
 -- Biến logic quản lý Target & Chế độ
-local currentMode = 1 -- 1: Đơn (chọn 1 người), 2: Đa (chọn nhiều người)
+local currentMode = 1 -- 1: Đơn, 2: Đa
+local actionMode = "TP" -- "TP" hoặc "Sit"
 local listType = "White" -- "White" hoặc "Black"
+local targetType = "Trước" -- "Trước" hoặc "Sau"
 
--- Lưu trữ danh sách đã chọn riêng biệt cho từng chế độ
-local selectedMode1 = nil -- Lưu 1 Instance Player
-local selectedMode2 = {}  -- Lưu Table chứa các Player
+local selectedMode1 = nil
+local selectedMode2 = {}
 
 local isTPRunning = false
 local tpConn = nil
+
+-- Lưu lịch sử hướng đường thẳng để tránh trùng/gần trùng với các đường trước đó
+local recentDirs = {}
+local currentDir = nil
+local sweepPhase = 0 -- Dao động qua lại trên đường kính đi qua tâm khối cầu
 
 local function getRoot(char)
 	if not char then return nil end
@@ -219,76 +236,127 @@ local function getHumanoid(char)
 	return char:FindFirstChildOfClass("Humanoid")
 end
 
--- Ước lượng độ trễ mạng (giây) có giới hạn an toàn
-local function getLatencyLead()
-	local pingSec = 0.08
-	local ok, ping = pcall(function()
-		return plr:GetNetworkPing()
-	end)
-	if ok and type(ping) == "number" and ping >= 0 then
-		pingSec = math.clamp(ping * 0.5, 0.02, 0.25)
+local function getRadius()
+	local r = tonumber(radiusBox.Text)
+	if not r or r < 0.5 then
+		return 5
 	end
-	return pingSec
+	return math.clamp(r, 0.5, 200)
 end
 
--- Lấy tâm khối cầu bám theo target (lấy người chơi bị target làm tâm)
-local function getSphereCenter(targetRoot, dt)
-	local vel = targetRoot.AssemblyLinearVelocity
-	if vel.Magnitude > 120 then
-		vel = vel.Unit * 24
+-- Lấy tâm khối cầu (chính là vị trí người bị target)
+local function getSphereCenter(targetRoot)
+	return targetRoot.Position
+end
+
+-- Tạo hoặc cập nhật khối cầu đi theo người bị target, lấy người bị target làm tâm
+local function updateTargetSphere(targetRoot, radius, visible)
+	if not visible or not targetRoot or not targetRoot.Parent then
+		if targetSphere then
+			targetSphere:Destroy()
+			targetSphere = nil
+		end
+		return
 	end
-	local leadTime = math.clamp((dt or 0.016) + getLatencyLead(), 0.01, 0.25)
-	local predictedDelta = Vector3.new(
-		vel.X * leadTime,
-		math.clamp(vel.Y * leadTime * 0.35, -4, 4),
-		vel.Z * leadTime
-	)
-	return targetRoot.Position + predictedDelta
+
+	if not targetSphere or not targetSphere.Parent then
+		targetSphere = Instance.new("SphereHandleAdornment")
+		targetSphere.Name = "TargetOrbitSphere"
+		targetSphere.Color3 = Color3.fromRGB(0, 255, 160)
+		targetSphere.Transparency = 0.72
+		targetSphere.Shading = Enum.Shading.Lit
+		targetSphere.ZIndex = 1
+		targetSphere.Parent = workspace:FindFirstChildOfClass("Terrain") or workspace
+	end
+
+	targetSphere.Adornee = targetRoot
+	targetSphere.Radius = radius
 end
 
--- Sinh điểm ngẫu nhiên bên trong khối cầu bán kính `radius` lấy target làm tâm
-local function getRandomPointInSphere(centerPos, radius)
-	local r = math.max(0.5, tonumber(radius) or 6)
-	-- Dùng cbrt(math.random()) để phân bố đều trong thể tích khối cầu, tránh dồn vào tâm
-	local dist = r * (math.random() ^ (1 / 3))
-	local theta = math.random() * math.pi * 2
-	local cosPhi = (math.random() * 2) - 1
-	local sinPhi = math.sqrt(math.max(0, 1 - cosPhi * cosPhi))
+-- Sinh hướng đường thẳng ngẫu nhiên không trùng với các đường trước đó
+local function pickNonRepeatingDirection()
+	local chosen = nil
+	for _ = 1, 25 do
+		local theta = math.random() * math.pi * 2
+		local z = (math.random() * 2) - 1
+		local rXY = math.sqrt(math.max(0, 1 - z * z))
+		local candidate = Vector3.new(rXY * math.cos(theta), z, rXY * math.sin(theta)).Unit
 
-	local offset = Vector3.new(
-		dist * sinPhi * math.cos(theta),
-		dist * cosPhi,
-		dist * sinPhi * math.sin(theta)
-	)
-	return centerPos + offset
-end
+		local tooSimilar = false
+		if currentDir and math.abs(candidate:Dot(currentDir)) > 0.72 then
+			tooSimilar = true
+		end
+		if not tooSimilar then
+			for _, prevDir in ipairs(recentDirs) do
+				-- Kiểm tra cả chiều thuận lẫn chiều ngược (cùng 1 đường thẳng)
+				if math.abs(candidate:Dot(prevDir)) > 0.78 then
+					tooSimilar = true
+					break
+				end
+			end
+		end
 
--- Cập nhật Camera bám theo target hiện tại (hoặc trả về nhân vật của mình)
-local function setCameraTarget(targetPlayer)
-	local cam = Workspace.CurrentCamera
-	if not cam then return end
-
-	cam.CameraType = Enum.CameraType.Custom
-	if targetPlayer and targetPlayer.Character then
-		local tHum = getHumanoid(targetPlayer.Character)
-		local tRoot = getRoot(targetPlayer.Character)
-		if tHum then
-			cam.CameraSubject = tHum
-			return
-		elseif tRoot then
-			cam.CameraSubject = tRoot
-			return
+		if not tooSimilar then
+			chosen = candidate
+			break
 		end
 	end
 
-	local myChar = plr.Character
-	local myHum = getHumanoid(myChar)
-	if myHum then
-		cam.CameraSubject = myHum
+	if not chosen then
+		chosen = Vector3.new(1, 0, 0)
+		if currentDir and math.abs(chosen:Dot(currentDir)) > 0.7 then
+			chosen = Vector3.new(0, 1, 0)
+		end
+	end
+
+	currentDir = chosen
+	table.insert(recentDirs, chosen)
+	if #recentDirs > 8 then
+		table.remove(recentDirs, 1)
+	end
+
+	return chosen
+end
+
+-- Tính vị trí dịch chuyển qua lại trên đoạn đường thẳng qua tâm khối cầu:
+-- Đầu 1: Center + Radius * dir | Đầu 2: Center - Radius * dir
+-- Trung điểm của (Center + Radius * dir) và (Center - Radius * dir) luôn là Center (người bị target)
+local function getChordPoint(centerPos, radius, dir, t)
+	-- t chạy qua lại trong [-1, 1] -> điểm nằm trên đường thẳng đi qua tâm khối cầu
+	local offsetAlongLine = dir * (radius * t)
+	local pointPos = centerPos + offsetAlongLine
+	local lookTarget = (offsetAlongLine.Magnitude > 0.05) and (pointPos + offsetAlongLine.Unit) or (pointPos + dir)
+	return CFrame.lookAt(pointPos, lookTarget)
+end
+
+-- Khóa camera luôn đi theo người bị target để dễ quan sát
+local function updateTargetCamera(targetChar, targetRoot, active)
+	local cam = workspace.CurrentCamera
+	if not cam then return end
+
+	if active and targetRoot and targetRoot.Parent then
+		cam.CameraType = Enum.CameraType.Scriptable
+		local backOffset = (-targetRoot.CFrame.LookVector * 12) + Vector3.new(0, 5, 0)
+		local camPos = targetRoot.Position + backOffset
+		cam.CFrame = CFrame.lookAt(camPos, targetRoot.Position)
+	elseif not active then
+		if cam.CameraType == Enum.CameraType.Scriptable then
+			cam.CameraType = Enum.CameraType.Custom
+			local hum = getHumanoid(plr.Character)
+			if hum then
+				cam.CameraSubject = hum
+			end
+		end
 	end
 end
 
--- Xả tạm vận tốc để tránh rách khớp / giật quán tính lúc đổi target
+local function syncSitState(char, shouldSit)
+	local hum = getHumanoid(char)
+	if hum and hum.Health > 0 and hum.Sit ~= shouldSit then
+		hum.Sit = shouldSit
+	end
+end
+
 local function dampVelocity(char, root)
 	if root and root.Parent then
 		root.AssemblyLinearVelocity = Vector3.zero
@@ -304,7 +372,6 @@ local function dampVelocity(char, root)
 	end
 end
 
--- Hàm hiệu ứng Neon & Tắt va chạm
 local function toggleNeonVisual(char, root, state)
 	if state then
 		if char and root and not char:FindFirstChild("NeonFlingVisual") then
@@ -335,30 +402,27 @@ local function toggleCollision(char, state)
 	end
 end
 
--- Bật / tắt Fling đồng bộ giữa nút chính và nút số 2
-local function setFlingState(enable)
+-- Bật/Tắt Fling (dùng chung cho nút Fling chính và tự bật khi bật nút số 2 ở dưới)
+local function setFlingState(desiredState)
+	if isFlinging == desiredState then return end
+	isFlinging = desiredState
+
 	local char = plr.Character
 	local root = getRoot(char)
 
-	if enable then
+	if isFlinging then
 		if not char or not root then
 			btn.Text = "No Character!"
 			isFlinging = false
-			return false
+			return
 		end
 
-		isFlinging = true
 		btn.Text = "Fling: ON (Active)"
 		btnStroke.Color = Color3.fromRGB(0, 255, 100)
-
 		toggleNeonVisual(char, root, true)
 		toggleCollision(char, true)
 
-		if flingConn then
-			flingConn:Disconnect()
-			flingConn = nil
-		end
-
+		if flingConn then flingConn:Disconnect(); flingConn = nil end
 		flingConn = RunService.Heartbeat:Connect(function()
 			local currChar = plr.Character
 			local currRoot = getRoot(currChar)
@@ -382,22 +446,16 @@ local function setFlingState(enable)
 				currRoot.AssemblyLinearVelocity = lastVel
 			end
 		end)
-		return true
 	else
-		isFlinging = false
 		btn.Text = "Status: OFF"
 		btnStroke.Color = Color3.fromRGB(255, 50, 50)
-		if flingConn then
-			flingConn:Disconnect()
-			flingConn = nil
-		end
+		if flingConn then flingConn:Disconnect(); flingConn = nil end
 		toggleNeonVisual(plr.Character, getRoot(plr.Character), false)
 		toggleCollision(plr.Character, false)
-		return true
 	end
 end
 
--- Cập nhật và vẽ lại danh sách người chơi trong ScrollingFrame
+-- Cập nhật danh sách người chơi
 local function updatePlayerList()
 	for _, child in ipairs(playerScroll:GetChildren()) do
 		if child:IsA("TextButton") then
@@ -435,17 +493,9 @@ local function updatePlayerList()
 
 			pBtn.MouseButton1Click:Connect(function()
 				if currentMode == 1 then
-					if selectedMode1 == p then
-						selectedMode1 = nil
-					else
-						selectedMode1 = p
-					end
+					selectedMode1 = (selectedMode1 == p) and nil or p
 				else
-					if selectedMode2[p] then
-						selectedMode2[p] = nil
-					else
-						selectedMode2[p] = p
-					end
+					selectedMode2[p] = (not selectedMode2[p]) and p or nil
 				end
 				updatePlayerList()
 			end)
@@ -453,7 +503,7 @@ local function updatePlayerList()
 	end
 	playerScroll.CanvasSize = UDim2.new(0, 0, 0, #allPlayers * 29)
 end
--- Phần 3: Kết nối Sự kiện, Vòng lặp Dịch chuyển Khối cầu & Camera Theo Target
+-- Phần 3: Kết nối Sự kiện Nút, Dịch chuyển qua lại theo Đường thẳng Ngẫu nhiên & Khóa Camera Target
 modeBtn.MouseButton1Click:Connect(function()
 	if currentMode == 1 then
 		currentMode = 2
@@ -467,6 +517,21 @@ modeBtn.MouseButton1Click:Connect(function()
 	updatePlayerList()
 end)
 
+actionTypeBtn.MouseButton1Click:Connect(function()
+	if actionMode == "TP" then
+		actionMode = "Sit"
+		actionTypeBtn.Text = "Kiểu: Ngồi"
+		actionTypeBtn.BackgroundColor3 = Color3.fromRGB(95, 65, 30)
+		actionTypeBtn.TextColor3 = Color3.fromRGB(255, 210, 110)
+	else
+		actionMode = "TP"
+		actionTypeBtn.Text = "Kiểu: TP"
+		actionTypeBtn.BackgroundColor3 = Color3.fromRGB(35, 65, 95)
+		actionTypeBtn.TextColor3 = Color3.fromRGB(120, 220, 255)
+		syncSitState(plr.Character, false)
+	end
+end)
+
 listTypeBtn.MouseButton1Click:Connect(function()
 	if listType == "White" then
 		listType = "Black"
@@ -476,6 +541,16 @@ listTypeBtn.MouseButton1Click:Connect(function()
 		listType = "White"
 		listTypeBtn.Text = "White list"
 		listTypeBtn.BackgroundColor3 = Color3.fromRGB(40, 80, 40)
+	end
+end)
+
+sideBtn.MouseButton1Click:Connect(function()
+	if targetType == "Trước" then
+		targetType = "Sau"
+		sideBtn.Text = "Loại: Sau"
+	else
+		targetType = "Trước"
+		sideBtn.Text = "Loại: Trước"
 	end
 end)
 
@@ -498,163 +573,159 @@ minBtn.MouseButton1Click:Connect(function()
 	end
 end)
 
-closeBtn.MouseButton1Click:Connect(function()
+local function stopTargetSphereLoop()
 	isTPRunning = false
 	isSwitchingTarget = false
+	if tpConn then
+		tpConn:Disconnect()
+		tpConn = nil
+	end
+	updateTargetSphere(nil, 0, false)
+	updateTargetCamera(nil, nil, false)
+	syncSitState(plr.Character, false)
+end
+
+closeBtn.MouseButton1Click:Connect(function()
+	stopTargetSphereLoop()
 	setFlingState(false)
-	setCameraTarget(nil)
-	if tpConn then tpConn:Disconnect(); tpConn = nil end
 	sc:Destroy()
 end)
 
--- Nút Fling chính
 btn.MouseButton1Click:Connect(function()
 	setFlingState(not isFlinging)
 end)
 
--- Nút số 2 ở dưới: Tự bật Fling + Dịch chuyển ngẫu nhiên mỗi khung hình trong khối cầu quanh target + Cam theo target
-tpBtn.MouseButton1Click:Connect(function()
-	isTPRunning = not isTPRunning
-	if isTPRunning then
-		-- Luôn bật Fling khi bật nút số 2
-		local flingOk = setFlingState(true)
-		if not flingOk then
-			isTPRunning = false
-			setCameraTarget(nil)
-			return
-		end
+-- Dịch chuyển nhân vật qua lại trên các đường thẳng ngẫu nhiên không trùng nhau,
+-- tâm khối cầu luôn là người bị target và là trung điểm của đường thẳng ở mỗi khung hình
+local function stepAlongTargetSphere(targetP, dt)
+	local currChar = plr.Character
+	local currRoot = getRoot(currChar)
+	local targetChar = targetP and targetP.Character
+	local targetRoot = targetChar and getRoot(targetChar)
 
-		tpBtn.Text = "Sphere Fling TP: ON"
+	if not currChar or not currRoot or not targetRoot then
+		updateTargetSphere(nil, 0, false)
+		return
+	end
+
+	local radius = getRadius()
+	local centerPos = getSphereCenter(targetRoot)
+
+	-- Khối cầu luôn đi theo người bị target, lấy người bị target làm tâm
+	updateTargetSphere(targetRoot, radius, true)
+	-- Camera luôn bám theo người bị target để dễ quan sát
+	updateTargetCamera(targetChar, targetRoot, true)
+
+	-- Mỗi khung hình chọn một đường thẳng ngẫu nhiên mới không trùng lặp và dịch chuyển qua lại quanh tâm
+	local dir = pickNonRepeatingDirection()
+	sweepPhase += (dt or 0.016) * 14
+	local t = math.sin(sweepPhase) -- Giá trị trong [-1, 1], đi qua lại 2 đầu đường kính qua tâm khối cầu
+
+	syncSitState(currChar, actionMode == "Sit")
+	currChar:PivotTo(getChordPoint(centerPos, radius, dir, t))
+end
+
+-- Nút 2 phía dưới: Bật luôn chức năng Fling + Khối cầu + Đường thẳng ngẫu nhiên + Camera bám Target
+tpBtn.MouseButton1Click:Connect(function()
+	if not isTPRunning then
+		isTPRunning = true
+		tpBtn.Text = "Target Sphere: ON"
 		tpStroke.Color = Color3.fromRGB(0, 255, 100)
 
-		if tpConn then
-			tpConn:Disconnect()
-			tpConn = nil
+		-- Tự bật chức năng Fling (tăng vận tốc bản thân lên cực đại) khi bật nút số 2 ở dưới
+		if not isFlinging then
+			setFlingState(true)
 		end
+
+		table.clear(recentDirs)
+		currentDir = nil
+		sweepPhase = 0
 
 		task.spawn(function()
 			while isTPRunning do
-				-- Đảm bảo Fling luôn bật trong lúc chạy nút số 2
-				if not isFlinging then
-					setFlingState(true)
-				end
-
 				local char = plr.Character
 				local root = getRoot(char)
 
 				if not char or not root then
-					isSwitchingTarget = false
-					setCameraTarget(nil)
-					task.wait(0.25)
+					updateTargetSphere(nil, 0, false)
+					updateTargetCamera(nil, nil, false)
+					task.wait(0.2)
 				elseif currentMode == 1 then
 					isSwitchingTarget = false
 					if selectedMode1 and selectedMode1.Parent and selectedMode1.Character then
-						setCameraTarget(selectedMode1)
-						local targetRoot = getRoot(selectedMode1.Character)
-						if targetRoot then
-							local radius = tonumber(radiusBox.Text) or 6
-							local _, dt = RunService.Heartbeat:Wait()
-							local currChar = plr.Character
-							local tRoot = selectedMode1.Character and getRoot(selectedMode1.Character)
-							if currChar and tRoot and isTPRunning and currentMode == 1 then
-								setCameraTarget(selectedMode1)
-								local centerPos = getSphereCenter(tRoot, dt)
-								local randPos = getRandomPointInSphere(centerPos, radius)
-								currChar:PivotTo(CFrame.lookAt(randPos, centerPos))
-							end
-						else
-							RunService.Heartbeat:Wait()
-						end
+						local _, dt = RunService.Heartbeat:Wait()
+						if not isTPRunning or currentMode ~= 1 then break end
+						stepAlongTargetSphere(selectedMode1, dt)
 					else
-						setCameraTarget(nil)
+						updateTargetSphere(nil, 0, false)
+						updateTargetCamera(nil, nil, false)
 						RunService.Heartbeat:Wait()
 					end
 				else
-					local targetsToTP = {}
+					-- Chế độ 2 (Đa): duyệt qua danh sách theo White list / Black list
+					local targetsToProcess = {}
 					if listType == "White" then
 						for _, p in pairs(selectedMode2) do
 							if p and p.Parent then
-								table.insert(targetsToTP, p)
+								table.insert(targetsToProcess, p)
 							end
 						end
 					else
 						for _, p in ipairs(Players:GetPlayers()) do
 							if p ~= plr and not selectedMode2[p] then
-								table.insert(targetsToTP, p)
+								table.insert(targetsToProcess, p)
 							end
 						end
 					end
 
-					if #targetsToTP > 0 then
-						for _, targetP in ipairs(targetsToTP) do
+					if #targetsToProcess > 0 then
+						for _, targetP in ipairs(targetsToProcess) do
 							if not isTPRunning or currentMode ~= 2 then
 								break
 							end
 
-							setCameraTarget(targetP)
 							local duration = math.max(0.05, tonumber(timeBox.Text) or 1)
 							local startClock = os.clock()
 
-							-- Nhịp chuyển target: xả velocity trước để giảm rách khớp
 							isSwitchingTarget = true
-							local switchChar = plr.Character
-							local switchRoot = getRoot(switchChar)
-							dampVelocity(switchChar, switchRoot)
+							dampVelocity(plr.Character, getRoot(plr.Character))
 							local _, switchDt = RunService.Heartbeat:Wait()
-
-							if switchChar and targetP and targetP.Character then
-								local targetRoot = getRoot(targetP.Character)
-								if targetRoot then
-									setCameraTarget(targetP)
-									local radius = tonumber(radiusBox.Text) or 6
-									local centerPos = getSphereCenter(targetRoot, switchDt)
-									local randPos = getRandomPointInSphere(centerPos, radius)
-									switchChar:PivotTo(CFrame.lookAt(randPos, centerPos))
-								end
-							end
+							if not isTPRunning or currentMode ~= 2 then break end
+							stepAlongTargetSphere(targetP, switchDt)
 							isSwitchingTarget = false
 
 							while isTPRunning and currentMode == 2 and (os.clock() - startClock) < duration do
 								if not targetP or not targetP.Parent or not targetP.Character then
 									break
 								end
-
-								setCameraTarget(targetP)
 								local _, stepDt = RunService.Heartbeat:Wait()
-								local currChar = plr.Character
-								local currRoot = getRoot(currChar)
-								local targetRoot = targetP.Character and getRoot(targetP.Character)
-
-								if currChar and currRoot and targetRoot and isTPRunning and currentMode == 2 then
-									local radius = tonumber(radiusBox.Text) or 6
-									local centerPos = getSphereCenter(targetRoot, stepDt)
-									local randPos = getRandomPointInSphere(centerPos, radius)
-									currChar:PivotTo(CFrame.lookAt(randPos, centerPos))
-								end
+								if not isTPRunning or currentMode ~= 2 then break end
+								stepAlongTargetSphere(targetP, stepDt)
 							end
 						end
 					else
 						isSwitchingTarget = false
-						setCameraTarget(nil)
-						task.wait(0.25)
+						updateTargetSphere(nil, 0, false)
+						updateTargetCamera(nil, nil, false)
+						syncSitState(char, false)
+						task.wait(0.2)
 					end
 				end
 			end
 
-			isSwitchingTarget = false
-			setCameraTarget(nil)
+			stopTargetSphereLoop()
 		end)
 	else
-		tpBtn.Text = "Sphere Fling TP: OFF"
+		tpBtn.Text = "Target Sphere: OFF"
 		tpStroke.Color = Color3.fromRGB(255, 50, 50)
-		isTPRunning = false
-		isSwitchingTarget = false
-		setCameraTarget(nil)
-		setFlingState(false)
+		stopTargetSphereLoop()
+		-- Tắt luôn Fling nếu đang bật tự động cùng nút dưới
+		if isFlinging then
+			setFlingState(false)
+		end
 	end
 end)
 
--- Tự động cập nhật danh sách khi người chơi vào hoặc rời game
 Players.PlayerAdded:Connect(updatePlayerList)
 Players.PlayerRemoving:Connect(updatePlayerList)
 updatePlayerList()
