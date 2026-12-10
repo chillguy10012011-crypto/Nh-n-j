@@ -7,9 +7,9 @@ local function run(url)
     return ok
 end
 
-if run("LINK_RAW_BASE") then
+if run("https://raw.githubusercontent.com/chillguy10012011-crypto/Nh-n-j/refs/heads/main/Blox-Fruit/CuongHub/CuongHub_Base.lua") then
     local t = 0
     repeat task.wait(1) t += 1 until getgenv().CuongHub_L1 or t > 60
     task.wait(3)
-    run("LINK_RAW_ADDON")
+    run("https://raw.githubusercontent.com/chillguy10012011-crypto/Nh-n-j/refs/heads/main/Blox-Fruit/CuongHub/CuongHub_Addon.lua")
 end
