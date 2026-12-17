@@ -1,0 +1,607 @@
+-- LiteNeonFling (Linear Oscillation & Prediction Edition) - Phần 1
+local Players = game:GetService("Players")
+local RunService = game:GetService("RunService")
+local UserInputService = game:GetService("UserInputService")
+
+local plr = Players.LocalPlayer
+local gui = plr:WaitForChild("PlayerGui")
+
+-- Xóa GUI cũ nếu có để tránh bị đè
+if gui:FindFirstChild("LiteNeonFling") then
+    gui.LiteNeonFling:Destroy()
+end
+
+-- Tạo ScreenGui chính
+local sc = Instance.new("ScreenGui")
+sc.Name = "LiteNeonFling"
+sc.ResetOnSpawn = false
+sc.Parent = gui
+
+-- Khung chính (Main Frame)
+local frm = Instance.new("Frame")
+frm.Size = UDim2.new(0, 290, 0, 395)
+frm.Position = UDim2.new(0.5, -145, 0.5, -197)
+frm.BackgroundColor3 = Color3.fromRGB(15, 15, 15)
+frm.Active = true
+frm.Draggable = true
+frm.Parent = sc
+
+Instance.new("UICorner", frm).CornerRadius = UDim.new(0, 8)
+
+local frmStroke = Instance.new("UIStroke")
+frmStroke.Color = Color3.fromRGB(0, 255, 100)
+frmStroke.Thickness = 2
+frmStroke.Parent = frm
+
+-- Thanh tiêu đề
+local title = Instance.new("TextLabel")
+title.Size = UDim2.new(1, 0, 0, 30)
+title.BackgroundColor3 = Color3.fromRGB(25, 25, 25)
+title.TextColor3 = Color3.fromRGB(0, 255, 100)
+title.Text = "  Lite Target Linear Sweep"
+title.TextSize = 13
+title.Font = Enum.Font.GothamBold
+title.TextXAlignment = Enum.TextXAlignment.Left
+title.Parent = frm
+Instance.new("UICorner", title).CornerRadius = UDim.new(0, 8)
+
+-- Nút Xóa GUI (X)
+local closeBtn = Instance.new("TextButton")
+closeBtn.Size = UDim2.new(0, 24, 0, 24)
+closeBtn.Position = UDim2.new(1, -27, 0, 3)
+closeBtn.BackgroundColor3 = Color3.fromRGB(200, 50, 50)
+closeBtn.TextColor3 = Color3.fromRGB(255, 255, 255)
+closeBtn.Text = "X"
+closeBtn.TextSize = 11
+closeBtn.Font = Enum.Font.GothamBold
+closeBtn.Parent = title
+Instance.new("UICorner", closeBtn).CornerRadius = UDim.new(0, 4)
+
+-- Nút Thu gọn (-)
+local minBtn = Instance.new("TextButton")
+minBtn.Size = UDim2.new(0, 24, 0, 24)
+minBtn.Position = UDim2.new(1, -55, 0, 3)
+minBtn.BackgroundColor3 = Color3.fromRGB(50, 50, 50)
+minBtn.TextColor3 = Color3.fromRGB(255, 255, 255)
+minBtn.Text = "-"
+minBtn.TextSize = 14
+minBtn.Font = Enum.Font.GothamBold
+minBtn.Parent = title
+Instance.new("UICorner", minBtn).CornerRadius = UDim.new(0, 4)
+
+-- Khu vực chế độ danh sách người chơi (Chế độ 1/2, White/Black list, Thời gian chuyển ở Chế độ 2)
+local listConfigFrame = Instance.new("Frame")
+listConfigFrame.Size = UDim2.new(1, -16, 0, 30)
+listConfigFrame.Position = UDim2.new(0, 8, 0, 36)
+listConfigFrame.BackgroundColor3 = Color3.fromRGB(20, 20, 20)
+listConfigFrame.Parent = frm
+Instance.new("UICorner", listConfigFrame).CornerRadius = UDim.new(0, 6)
+
+local modeBtn = Instance.new("TextButton")
+modeBtn.Size = UDim2.new(0, 96, 0, 22)
+modeBtn.Position = UDim2.new(0, 4, 0, 4)
+modeBtn.BackgroundColor3 = Color3.fromRGB(50, 40, 80)
+modeBtn.TextColor3 = Color3.fromRGB(255, 255, 255)
+modeBtn.Text = "Chế độ: 1 (Đơn)"
+modeBtn.TextSize = 10
+modeBtn.Font = Enum.Font.GothamBold
+modeBtn.Parent = listConfigFrame
+Instance.new("UICorner", modeBtn).CornerRadius = UDim.new(0, 4)
+
+local listTypeBtn = Instance.new("TextButton")
+listTypeBtn.Size = UDim2.new(0, 82, 0, 22)
+listTypeBtn.Position = UDim2.new(0, 104, 0, 4)
+listTypeBtn.BackgroundColor3 = Color3.fromRGB(40, 80, 40)
+listTypeBtn.TextColor3 = Color3.fromRGB(255, 255, 255)
+listTypeBtn.Text = "White list"
+listTypeBtn.TextSize = 10
+listTypeBtn.Font = Enum.Font.GothamBold
+listTypeBtn.Visible = false
+listTypeBtn.Parent = listConfigFrame
+Instance.new("UICorner", listTypeBtn).CornerRadius = UDim.new(0, 4)
+
+local timeBox = Instance.new("TextBox")
+timeBox.Size = UDim2.new(0, 80, 0, 22)
+timeBox.Position = UDim2.new(1, -84, 0, 4)
+timeBox.BackgroundColor3 = Color3.fromRGB(35, 35, 35)
+timeBox.TextColor3 = Color3.fromRGB(255, 255, 255)
+timeBox.Text = "1"
+timeBox.PlaceholderText = "Giây/người"
+timeBox.TextSize = 11
+timeBox.Font = Enum.Font.Gotham
+timeBox.Visible = false
+timeBox.Parent = listConfigFrame
+Instance.new("UICorner", timeBox).CornerRadius = UDim.new(0, 4)
+
+-- Khung chứa danh sách người chơi (ScrollingFrame)
+local playerScroll = Instance.new("ScrollingFrame")
+playerScroll.Size = UDim2.new(1, -16, 0, 125)
+playerScroll.Position = UDim2.new(0, 8, 0, 72)
+playerScroll.BackgroundColor3 = Color3.fromRGB(20, 20, 20)
+playerScroll.BorderSizePixel = 0
+playerScroll.CanvasSize = UDim2.new(0, 0, 0, 0)
+playerScroll.ScrollBarThickness = 4
+playerScroll.Parent = frm
+Instance.new("UICorner", playerScroll).CornerRadius = UDim.new(0, 6)
+
+local uiListLayout = Instance.new("UIListLayout", playerScroll)
+uiListLayout.SortOrder = Enum.SortOrder.LayoutOrder
+uiListLayout.Padding = UDim.new(0, 3)
+
+-- Khu vực chứa 3 thanh kéo (Slider)
+local sliderPanel = Instance.new("Frame")
+sliderPanel.Size = UDim2.new(1, -16, 0, 145)
+sliderPanel.Position = UDim2.new(0, 8, 0, 205)
+sliderPanel.BackgroundColor3 = Color3.fromRGB(20, 20, 20)
+sliderPanel.Parent = frm
+Instance.new("UICorner", sliderPanel).CornerRadius = UDim.new(0, 6)
+
+-- Hàm tiện ích tạo thanh kéo + ô nhập số
+local activeSliderRelease = {}
+local function createSlider(parent, yPos, labelText, minVal, maxVal, defaultVal, isInteger, onChange)
+    local holder = Instance.new("Frame")
+    holder.Size = UDim2.new(1, -12, 0, 42)
+    holder.Position = UDim2.new(0, 6, 0, yPos)
+    holder.BackgroundTransparency = 1
+    holder.Parent = parent
+
+    local lbl = Instance.new("TextLabel")
+    lbl.Size = UDim2.new(0.65, 0, 0, 18)
+    lbl.BackgroundTransparency = 1
+    lbl.TextColor3 = Color3.fromRGB(220, 220, 220)
+    lbl.Text = labelText
+    lbl.TextSize = 11
+    lbl.Font = Enum.Font.GothamBold
+    lbl.TextXAlignment = Enum.TextXAlignment.Left
+    lbl.Parent = holder
+
+    local valBox = Instance.new("TextBox")
+    valBox.Size = UDim2.new(0.32, 0, 0, 18)
+    valBox.Position = UDim2.new(0.68, 0, 0, 0)
+    valBox.BackgroundColor3 = Color3.fromRGB(35, 35, 35)
+    valBox.TextColor3 = Color3.fromRGB(0, 255, 100)
+    valBox.Text = tostring(defaultVal)
+    valBox.TextSize = 11
+    valBox.Font = Enum.Font.GothamBold
+    valBox.ClearTextOnFocus = false
+    valBox.Parent = holder
+    Instance.new("UICorner", valBox).CornerRadius = UDim.new(0, 4)
+
+    local bar = Instance.new("Frame")
+    bar.Size = UDim2.new(1, 0, 0, 12)
+    bar.Position = UDim2.new(0, 0, 0, 24)
+    bar.BackgroundColor3 = Color3.fromRGB(40, 40, 40)
+    bar.Parent = holder
+    Instance.new("UICorner", bar).CornerRadius = UDim.new(0, 6)
+
+    local fill = Instance.new("Frame")
+    fill.Size = UDim2.new(math.clamp((defaultVal - minVal) / (maxVal - minVal), 0, 1), 0, 1, 0)
+    fill.BackgroundColor3 = Color3.fromRGB(0, 255, 100)
+    fill.BorderSizePixel = 0
+    fill.Parent = bar
+    Instance.new("UICorner", fill).CornerRadius = UDim.new(0, 6)
+
+    local currentVal = defaultVal
+    local dragging = false
+
+    local function applyValue(v)
+        v = math.clamp(v, minVal, maxVal)
+        if isInteger then
+            v = math.floor(v + 0.5)
+        else
+            v = math.floor(v * 10 + 0.5) / 10
+        end
+        currentVal = v
+        local pct = (currentVal - minVal) / (maxVal - minVal)
+        fill.Size = UDim2.new(math.clamp(pct, 0, 1), 0, 1, 0)
+        valBox.Text = tostring(currentVal)
+        onChange(currentVal)
+    end
+
+    local function updateFromInput(input)
+        local relX = input.Position.X - bar.AbsolutePosition.X
+        local pct = math.clamp(relX / math.max(1, bar.AbsoluteSize.X), 0, 1)
+        applyValue(minVal + pct * (maxVal - minVal))
+    end
+
+    bar.InputBegan:Connect(function(input)
+        if input.UserInputType == Enum.UserInputType.MouseButton1 or input.UserInputType == Enum.UserInputType.Touch then
+            dragging = true
+            updateFromInput(input)
+        end
+    end)
+
+    local c1 = UserInputService.InputChanged:Connect(function(input)
+        if dragging and (input.UserInputType == Enum.UserInputType.MouseMovement or input.UserInputType == Enum.UserInputType.Touch) then
+            updateFromInput(input)
+        end
+    end)
+
+    local c2 = UserInputService.InputEnded:Connect(function(input)
+        if input.UserInputType == Enum.UserInputType.MouseButton1 or input.UserInputType == Enum.UserInputType.Touch then
+            dragging = false
+        end
+    end)
+
+    table.insert(activeSliderRelease, c1)
+    table.insert(activeSliderRelease, c2)
+
+    valBox.FocusLost:Connect(function()
+        local num = tonumber(valBox.Text)
+        if num then
+            applyValue(num)
+        else
+            valBox.Text = tostring(currentVal)
+        end
+    end)
+
+    return holder
+end
+
+-- Biến giá trị cho 3 thanh kéo
+local selfVelocity = 99999 -- Vận tốc bản thân (0 -> 99999)
+local sweepSpeed = 40      -- Tốc độ di chuyển tới lui dọc đường thẳng
+local lineLength = 10      -- Độ dài đường thẳng d (studs)
+
+createSlider(sliderPanel, 6,   "Vận tốc bản thân:",   0,   99999, selfVelocity, true,  function(v) selfVelocity = v end)
+createSlider(sliderPanel, 51,  "Tốc độ tới lui:",     1,   200,   sweepSpeed,   false, function(v) sweepSpeed = v end)
+createSlider(sliderPanel, 96,  "Độ dài đường (d):",   1,   60,    lineLength,   false, function(v) lineLength = v end)
+
+-- Nút duy nhất: Bật/Tắt chức năng mới
+local actionBtn = Instance.new("TextButton")
+actionBtn.Size = UDim2.new(1, -16, 0, 32)
+actionBtn.Position = UDim2.new(0, 8, 0, 356)
+actionBtn.BackgroundColor3 = Color3.fromRGB(30, 30, 30)
+actionBtn.TextColor3 = Color3.fromRGB(255, 255, 255)
+actionBtn.Text = "Linear Boost: OFF"
+actionBtn.TextSize = 13
+actionBtn.Font = Enum.Font.GothamBold
+actionBtn.Parent = frm
+Instance.new("UICorner", actionBtn).CornerRadius = UDim.new(0, 6)
+
+local actionStroke = Instance.new("UIStroke")
+actionStroke.Color = Color3.fromRGB(255, 50, 50)
+actionStroke.Thickness = 2
+actionStroke.Parent = actionBtn
+-- LiteNeonFling (Linear Oscillation & Prediction Edition) - Phần 2
+local isMinimized = false
+local isRunning = false
+local currentMode = 1 -- 1: Đơn, 2: Đa
+local listType = "White" -- "White" / "Black"
+local selectedMode1 = nil
+local selectedMode2 = {}
+
+local savedOriginCFrame = nil
+local sweepPhase = 0 -- Dao động liên tục [-1, 1] dọc theo đường thẳng
+local sweepDirSign = 1
+
+local function getRoot(char)
+    if not char then return nil end
+    return char:FindFirstChild("HumanoidRootPart") or char:FindFirstChild("Torso")
+end
+
+local function dampVelocity(char, root)
+    if root and root.Parent then
+        root.AssemblyLinearVelocity = Vector3.zero
+        root.AssemblyAngularVelocity = Vector3.zero
+    end
+    if char then
+        for _, part in ipairs(char:GetDescendants()) do
+            if part:IsA("BasePart") then
+                part.AssemblyLinearVelocity = Vector3.zero
+                part.AssemblyAngularVelocity = Vector3.zero
+            end
+        end
+    end
+end
+
+local function setNoclip(char, enable)
+    if not char then return end
+    for _, part in ipairs(char:GetDescendants()) do
+        if part:IsA("BasePart") then
+            part.CanCollide = not enable
+        end
+    end
+end
+
+-- Ước lượng độ trễ mạng (giây) để bù trừ client <-> server
+local function getLatencyLead()
+    local pingSec = 0.08
+    local ok, ping = pcall(function()
+        return plr:GetNetworkPing()
+    end)
+    if ok and type(ping) == "number" and ping >= 0 then
+        pingSec = math.clamp(ping * 0.5, 0.02, 0.25)
+    end
+    return pingSec
+end
+
+-- Tính hướng di chuyển tiếp theo của người chơi bị target
+local function getTargetMoveDirection(targetRoot)
+    local vel = targetRoot.AssemblyLinearVelocity
+    -- Bỏ qua vận tốc bất thường do bug/va chạm mạnh
+    if vel.Magnitude > 150 then
+        vel = vel.Unit * 24
+    end
+
+    local horizontalVel = Vector3.new(vel.X, 0, vel.Z)
+    if horizontalVel.Magnitude > 1.5 then
+        return horizontalVel.Unit, horizontalVel
+    end
+
+    -- Nếu target đang đứng yên, lấy hướng nhìn của target
+    local look = targetRoot.CFrame.LookVector
+    local flatLook = Vector3.new(look.X, 0, look.Z)
+    if flatLook.Magnitude > 0.01 then
+        return flatLook.Unit, Vector3.zero
+    end
+    return Vector3.new(0, 0, -1), Vector3.zero
+end
+
+-- Thực hiện 1 bước di chuyển tới lui cực nhanh trên đường thẳng dài d quanh target
+local function stepLinearSweep(currChar, currRoot, targetRoot, dt)
+    local moveDir, horizVel = getTargetMoveDirection(targetRoot)
+    local leadTime = math.clamp((dt or 0.016) + getLatencyLead(), 0.02, 0.30)
+
+    -- Một đầu của đường thẳng luôn hướng theo vị trí dự đoán tiếp theo để bù độ trễ
+    -- Trung điểm vẫn là vị trí của target tại tâm đường thẳng
+    local halfLen = math.max(0.5, lineLength * 0.5)
+    local predictedShift = horizVel * leadTime
+    local centerPos = targetRoot.Position + (predictedShift * 0.5)
+    local frontEnd = targetRoot.Position + moveDir * halfLen + predictedShift
+    local lineAxis = frontEnd - centerPos
+    if lineAxis.Magnitude < 0.01 then
+        lineAxis = moveDir * halfLen
+    end
+
+    -- Cập nhật vị trí tới lui liên tục giữa -1 (phía sau) và +1 (phía trước / hướng đi tiếp theo)
+    local deltaPhase = (sweepSpeed / math.max(0.5, lineLength)) * math.max(dt or 0.016, 0.008)
+    sweepPhase += deltaPhase * sweepDirSign
+    if sweepPhase >= 1 then
+        sweepPhase = 1
+        sweepDirSign = -1
+    elseif sweepPhase <= -1 then
+        sweepPhase = -1
+        sweepDirSign = 1
+    end
+
+    local targetPos = centerPos + (lineAxis * sweepPhase)
+    setNoclip(currChar, true)
+    currChar:PivotTo(CFrame.lookAt(targetPos, targetPos + moveDir))
+
+    -- Tăng vận tốc bản thân lên giá trị trên thanh kéo (mặc định 99999)
+    local v = selfVelocity
+    currRoot.AssemblyLinearVelocity = Vector3.new(v, v, v)
+    currRoot.AssemblyAngularVelocity = Vector3.new(v, v, v)
+end
+
+-- Cập nhật danh sách người chơi
+local function updatePlayerList()
+    for _, child in ipairs(playerScroll:GetChildren()) do
+        if child:IsA("TextButton") then
+            child:Destroy()
+        end
+    end
+
+    local allPlayers = Players:GetPlayers()
+    local count = 0
+    for _, p in ipairs(allPlayers) do
+        if p ~= plr then
+            count += 1
+            local pBtn = Instance.new("TextButton")
+            pBtn.Size = UDim2.new(1, -4, 0, 26)
+            pBtn.BackgroundColor3 = Color3.fromRGB(30, 30, 30)
+            pBtn.TextColor3 = Color3.fromRGB(240, 240, 240)
+            pBtn.TextSize = 11
+            pBtn.Font = Enum.Font.Gotham
+            pBtn.TextXAlignment = Enum.TextXAlignment.Left
+            pBtn.Parent = playerScroll
+            Instance.new("UICorner", pBtn).CornerRadius = UDim.new(0, 4)
+
+            local isSelected = false
+            if currentMode == 1 then
+                if selectedMode1 == p then isSelected = true end
+            else
+                if selectedMode2[p] then isSelected = true end
+            end
+
+            local checkMark = isSelected and " [✓] " or " [   ] "
+            local displayName = p.DisplayName or p.Name
+            pBtn.Text = "  " .. displayName .. " (@" .. p.Name .. ")" .. checkMark
+
+            if isSelected then
+                pBtn.BackgroundColor3 = Color3.fromRGB(40, 90, 50)
+            end
+
+            pBtn.MouseButton1Click:Connect(function()
+                if currentMode == 1 then
+                    selectedMode1 = (selectedMode1 == p) and nil or p
+                else
+                    selectedMode2[p] = selectedMode2[p] and nil or p
+                end
+                updatePlayerList()
+            end)
+        end
+    end
+    playerScroll.CanvasSize = UDim2.new(0, 0, 0, count * 29)
+end
+
+-- Chuyển đổi Chế độ 1 (Đơn) <-> 2 (Đa)
+modeBtn.MouseButton1Click:Connect(function()
+    if currentMode == 1 then
+        currentMode = 2
+        modeBtn.Text = "Chế độ: 2 (Đa)"
+        listTypeBtn.Visible = true
+        timeBox.Visible = true
+    else
+        currentMode = 1
+        modeBtn.Text = "Chế độ: 1 (Đơn)"
+        listTypeBtn.Visible = false
+        timeBox.Visible = false
+    end
+    updatePlayerList()
+end)
+
+-- Chuyển đổi White list <-> Black list
+listTypeBtn.MouseButton1Click:Connect(function()
+    if listType == "White" then
+        listType = "Black"
+        listTypeBtn.Text = "Black list"
+        listTypeBtn.BackgroundColor3 = Color3.fromRGB(100, 40, 40)
+    else
+        listType = "White"
+        listTypeBtn.Text = "White list"
+        listTypeBtn.BackgroundColor3 = Color3.fromRGB(40, 80, 40)
+    end
+end)
+
+-- Thu gọn / Mở rộng GUI
+minBtn.MouseButton1Click:Connect(function()
+    isMinimized = not isMinimized
+    if isMinimized then
+        minBtn.Text = "+"
+        listConfigFrame.Visible = false
+        playerScroll.Visible = false
+        sliderPanel.Visible = false
+        actionBtn.Visible = false
+        frm.Size = UDim2.new(0, 290, 0, 30)
+    else
+        minBtn.Text = "-"
+        listConfigFrame.Visible = true
+        playerScroll.Visible = true
+        sliderPanel.Visible = true
+        actionBtn.Visible = true
+        frm.Size = UDim2.new(0, 290, 0, 395)
+    end
+end)
+
+local function stopAction()
+    isRunning = false
+    actionBtn.Text = "Linear Boost: OFF"
+    actionStroke.Color = Color3.fromRGB(255, 50, 50)
+
+    local char = plr.Character
+    local root = getRoot(char)
+    dampVelocity(char, root)
+    setNoclip(char, false)
+    if savedOriginCFrame and char then
+        char:PivotTo(savedOriginCFrame)
+        dampVelocity(char, root)
+    end
+    savedOriginCFrame = nil
+end
+
+-- Đóng GUI và dọn sạch kết nối
+closeBtn.MouseButton1Click:Connect(function()
+    stopAction()
+    for _, conn in ipairs(activeSliderRelease) do
+        if conn then conn:Disconnect() end
+    end
+    sc:Destroy()
+end)
+
+-- Bật/Tắt nút Linear Boost
+actionBtn.MouseButton1Click:Connect(function()
+    if isRunning then
+        stopAction()
+        return
+    end
+
+    isRunning = true
+    actionBtn.Text = "Linear Boost: ON"
+    actionStroke.Color = Color3.fromRGB(0, 255, 100)
+
+    local initRoot = getRoot(plr.Character)
+    savedOriginCFrame = initRoot and initRoot.CFrame or nil
+    sweepPhase = 0
+    sweepDirSign = 1
+
+    task.spawn(function()
+        while isRunning do
+            local char = plr.Character
+            local root = getRoot(char)
+            if not char or not root then
+                task.wait(0.2)
+            else
+                if not savedOriginCFrame then
+                    savedOriginCFrame = root.CFrame
+                end
+
+                if currentMode == 1 then
+                    local targetP = selectedMode1
+                    if targetP and targetP.Parent and targetP.Character then
+                        local tRoot = getRoot(targetP.Character)
+                        if tRoot then
+                            local _, dt = RunService.Heartbeat:Wait()
+                            if not isRunning then break end
+                            local cChar = plr.Character
+                            local cRoot = getRoot(cChar)
+                            local curTargetRoot = targetP.Character and getRoot(targetP.Character)
+                            if cChar and cRoot and curTargetRoot then
+                                stepLinearSweep(cChar, cRoot, curTargetRoot, dt)
+                            end
+                        else
+                            RunService.Heartbeat:Wait()
+                        end
+                    else
+                        RunService.Heartbeat:Wait()
+                    end
+                else
+                    local targets = {}
+                    if listType == "White" then
+                        for _, p in pairs(selectedMode2) do
+                            if p and p.Parent then
+                                table.insert(targets, p)
+                            end
+                        end
+                    else
+                        for _, p in ipairs(Players:GetPlayers()) do
+                            if p ~= plr and not selectedMode2[p] then
+                                table.insert(targets, p)
+                            end
+                        end
+                    end
+
+                    if #targets > 0 then
+                        for _, targetP in ipairs(targets) do
+                            if not isRunning or currentMode ~= 2 then break end
+                            local duration = math.max(0.05, tonumber(timeBox.Text) or 1)
+                            local startClock = os.clock()
+
+                            dampVelocity(plr.Character, getRoot(plr.Character))
+                            sweepPhase = 0
+                            sweepDirSign = 1
+
+                            while isRunning and currentMode == 2 and (os.clock() - startClock) < duration do
+                                if not targetP or not targetP.Parent or not targetP.Character then
+                                    break
+                                end
+                                local _, dt = RunService.Heartbeat:Wait()
+                                if not isRunning then break end
+                                local cChar = plr.Character
+                                local cRoot = getRoot(cChar)
+                                local curTargetRoot = targetP.Character and getRoot(targetP.Character)
+                                if cChar and cRoot and curTargetRoot then
+                                    stepLinearSweep(cChar, cRoot, curTargetRoot, dt)
+                                else
+                                    break
+                                end
+                            end
+                        end
+                    else
+                        task.wait(0.2)
+                    end
+                end
+            end
+        end
+    end)
+end)
+
+Players.PlayerAdded:Connect(updatePlayerList)
+Players.PlayerRemoving:Connect(function(p)
+    if selectedMode1 == p then selectedMode1 = nil end
+    if selectedMode2[p] then selectedMode2[p] = nil end
+    updatePlayerList()
+end)
+
+updatePlayerList()
