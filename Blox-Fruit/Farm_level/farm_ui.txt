@@ -1,0 +1,56 @@
+-- ===== UI (dán thay cho khối task.spawn cuối script farm) =====
+local redzlib = loadstring(readfile("xRedzLib.lua"))()
+
+local phien = 0
+local function batDau()
+    phien = phien + 1
+    local id = phien
+    getgenv().Farm = true
+    task.spawn(function()
+        while getgenv().Farm and id == phien do
+            local ok, err = pcall(buoc)
+            if not ok then warn("FARM:", err) task.wait(1) end
+            task.wait(DELAY)
+        end
+        if id ~= phien then return end -- đã có vòng mới hơn
+        local r = LP.Character and LP.Character:FindFirstChild("HumanoidRootPart")
+        local bv = r and r:FindFirstChild("FarmGiu")
+        if bv then bv:Destroy() end
+    end)
+end
+
+local Window = redzlib:MakeWindow({Title = "Farm Level", SubTitle = "Blox Fruits"})
+Window:AddMinimizeButton({
+    Button = {BackgroundTransparency = 0},
+    Corner = {CornerRadius = UDim.new(0, 8)},
+})
+local Tab = Window:MakeTab({"Farm", "home"})
+
+local bang = Tab:AddParagraph({"Trạng thái", "đang chờ"})
+
+Tab:AddToggle({Name = "Auto Farm", Default = true, Callback = function(v)
+    if v then batDau() else getgenv().Farm = false end
+end})
+
+local function thanh(ten, nho, lon, nhay, macDinh, ghi)
+    Tab:AddSlider({Name = ten, Min = nho, Max = lon, Increase = nhay,
+        Default = macDinh, Callback = ghi})
+end
+thanh("Độ cao", 5, 60, 1, CAO, function(v) CAO = v end)
+thanh("Tốc độ bay", 50, 350, 10, TOC_DO, function(v) TOC_DO = v end)
+thanh("Delay đánh (ms)", 10, 1000, 10, DELAY * 1000, function(v) DELAY = v / 1000 end)
+thanh("Tầm gom", 50, 400, 10, TAM_GOM, function(v)
+    if v ~= TAM_GOM then TAM_GOM, dsBai = v, {} end
+end)
+
+task.spawn(function()
+    while task.wait(1) do
+        pcall(function()
+            local q = chonQuest()
+            bang:SetDesc(string.format("Lv %d | %s | Bãi %d/%d | HitId: %s",
+                LP.Data.Level.Value, q and q[4] or "không có quest",
+                soBai, #dsBai,
+                getgenv().HitId and "OK" or "hãy tự đánh 1 phát"))
+        end)
+    end
+end)
