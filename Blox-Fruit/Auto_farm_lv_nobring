@@ -1,0 +1,267 @@
+-- Auto farm level đơn giản. Tắt: getgenv().Farm = false
+getgenv().Farm = false task.wait(0.5) getgenv().Farm = true
+
+local CAO, TAM_GOM, TOC_DO, DELAY = 25, 120, 250, 0.1
+
+local Players = game:GetService("Players")
+local RS = game:GetService("ReplicatedStorage")
+local Tween = game:GetService("TweenService")
+local LP = Players.LocalPlayer
+local CommF = RS.Remotes.CommF_
+local Net = RS.Modules.Net
+local RegAttack, RegHit = Net["RE/RegisterAttack"], Net["RE/RegisterHit"]
+
+local Q = { -- id quest, tier, level, quái
+  {"BanditQuest1",1,1,"Bandit"},
+  {"JungleQuest",1,10,"Monkey"},
+  {"JungleQuest",2,15,"Gorilla"},
+  {"BuggyQuest1",1,30,"Pirate"},
+  {"BuggyQuest1",2,40,"Brute"},
+  {"DesertQuest",1,60,"Desert Bandit"},
+  {"DesertQuest",2,75,"Desert Officer"},
+  {"SnowQuest",1,90,"Snow Bandit"},
+  {"SnowQuest",2,100,"Snowman"},
+  {"MarineQuest2",1,120,"Chief Petty Officer"},
+  {"MarineQuest2",2,130,"Vice Admiral"},
+  {"SkyQuest",1,150,"Sky Bandit"},
+  {"SkyQuest",2,175,"Dark Master"},
+  {"PrisonerQuest",1,190,"Prisoner"},
+  {"PrisonerQuest",2,210,"Dangerous Prisoner"},
+  {"ColosseumQuest",1,250,"Toga Warrior"},
+  {"ColosseumQuest",2,275,"Gladiator"},
+  {"MagmaQuest",1,300,"Military Soldier"},
+  {"MagmaQuest",2,325,"Military Spy"},
+  {"FishmanQuest",1,375,"Fishman Warrior"},
+  {"FishmanQuest",2,400,"Fishman Commando"},
+  {"SkyExp1Quest",1,450,"God's Guard"},
+  {"SkyExp1Quest",2,475,"Shanda"},
+  {"SkyExp2Quest",1,525,"Royal Squad"},
+  {"SkyExp2Quest",2,550,"Royal Soldier"},
+  {"FountainQuest",1,625,"Galley Pirate"},
+  {"FountainQuest",2,650,"Galley Captain"},
+  {"Area1Quest",1,700,"Raider"},
+  {"Area1Quest",2,725,"Mercenary"},
+  {"Area2Quest",1,775,"Swan Pirate"},
+  {"Area2Quest",2,800,"Factory Staff"},
+  {"MarineQuest3",1,875,"Marine Lieutenant"},
+  {"MarineQuest3",2,900,"Marine Captain"},
+  {"ZombieQuest",1,950,"Zombie"},
+  {"ZombieQuest",2,975,"Vampire"},
+  {"SnowMountainQuest",1,1000,"Snow Trooper"},
+  {"SnowMountainQuest",2,1050,"Winter Warrior"},
+  {"IceSideQuest",1,1100,"Lab Subordinate"},
+  {"IceSideQuest",2,1125,"Horned Warrior"},
+  {"FireSideQuest",1,1175,"Magma Ninja"},
+  {"FireSideQuest",2,1200,"Lava Pirate"},
+  {"ShipQuest1",1,1250,"Ship Deckhand"},
+  {"ShipQuest1",2,1275,"Ship Engineer"},
+  {"ShipQuest2",1,1300,"Ship Steward"},
+  {"ShipQuest2",2,1325,"Ship Officer"},
+  {"FrostQuest",1,1350,"Arctic Warrior"},
+  {"FrostQuest",2,1375,"Snow Lurker"},
+  {"ForgottenQuest",1,1425,"Sea Soldier"},
+  {"ForgottenQuest",2,1450,"Water Fighter"},
+  {"PiratePortQuest",1,1500,"Pirate Millionaire"},
+  {"PiratePortQuest",2,1525,"Pistol Billionaire"},
+  {"DragonCrewQuest",1,1575,"Dragon Crew Warrior"},
+  {"VenomCrewQuest",4,1700,"Marine Commodore"},
+  {"VenomCrewQuest",5,1725,"Marine Rear Admiral"},
+  {"VenomCrewQuest",7,1775,"Fishman Raider"},
+  {"VenomCrewQuest",8,1800,"Fishman Captain"},
+  {"VenomCrewQuest",9,1825,"Forest Pirate"},
+  {"VenomCrewQuest",10,1850,"Mythological Pirate"},
+  {"VenomCrewQuest",12,1900,"Jungle Pirate"},
+  {"VenomCrewQuest",13,1925,"Musketeer Pirate"},
+  {"HauntedQuest1",1,1975,"Reborn Skeleton"},
+  {"HauntedQuest1",2,2000,"Living Zombie"},
+  {"HauntedQuest2",2,2050,"Posessed Mummy"},
+  {"NutsIslandQuest",1,2075,"Peanut Scout"},
+  {"NutsIslandQuest",2,2100,"Peanut President"},
+  {"IceCreamIslandQuest",1,2125,"Ice Cream Chef"},
+  {"IceCreamIslandQuest",2,2150,"Ice Cream Commander"},
+  {"CakeQuest2",1,2250,"Baking Staff"},
+  {"CakeQuest2",2,2275,"Head Baker"},
+  {"ChocQuest1",1,2300,"Cocoa Warrior"},
+  {"ChocQuest1",2,2325,"Chocolate Bar Battler"},
+  {"ChocQuest2",1,2350,"Sweet Thief"},
+  {"ChocQuest2",2,2375,"Candy Rebel"},
+  {"CandyQuest1",1,2400,"Candy Pirate"},
+  {"CandyQuest1",2,2425,"Snow Demon"},
+  {"TikiQuest1",1,2450,"Isle Outlaw"},
+  {"TikiQuest1",2,2475,"Island Boy"},
+  {"TikiQuest2",1,2500,"Sun-kissed Warrior"},
+  {"TikiQuest2",2,2525,"Isle Champion"},
+  {"TikiQuest3",1,2550,"Serpent Hunter"},
+  {"TikiQuest3",2,2575,"Skull Slayer"},
+  {"SubmergedQuest1",1,2600,"Reef Bandit"},
+  {"SubmergedQuest1",2,2625,"Coral Pirate"},
+  {"SubmergedQuest2",1,2650,"Sea Chanter"},
+  {"SubmergedQuest2",2,2675,"Ocean Prophet"},
+  {"SubmergedQuest3",2,2700,"Grand Devotee"},
+}
+
+-- bắt hitId từ đòn đánh thật (như trong BF-v4): hãy tự đánh 1 phát sau khi chạy
+if not getgenv().HookFarm and hookmetamethod then
+    getgenv().HookFarm = true
+    local old
+    old = hookmetamethod(game, "__namecall", newcclosure(function(self, ...)
+        if not checkcaller() and self == RegHit and getnamecallmethod() == "FireServer" then
+            local a = table.pack(...)
+            if a[4] ~= nil then getgenv().HitId = a[4] end
+        end
+        return old(self, ...)
+    end))
+end
+
+local function goc(ten) return (ten:gsub("%s*%[.-%]", "")) end
+
+local function diemSpawn(ten)
+    for _, s in ipairs(workspace._WorldOrigin.EnemySpawns:GetChildren()) do
+        if goc(s.Name) == ten then return s.Position end
+    end
+end
+
+local function quaiSong(ten)
+    local t = {}
+    for _, e in ipairs(workspace.Enemies:GetChildren()) do
+        local h = e:FindFirstChildOfClass("Humanoid")
+        local r = e:FindFirstChild("HumanoidRootPart")
+        if goc(e.Name) == ten and h and r and h.Health > 0 then t[#t+1] = e end
+    end
+    return t
+end
+
+-- quest cao nhất hợp level mà Sea hiện tại có quái
+local function chonQuest()
+    local lv, tot = LP.Data.Level.Value, nil
+    for _, q in ipairs(Q) do
+        if q[3] <= lv and (not tot or q[3] > tot[3])
+            and (diemSpawn(q[4]) or #quaiSong(q[4]) > 0) then tot = q end
+    end
+    return tot
+end
+
+local lastQuest, baoRoi = 0, false
+
+-- tìm bảng quest ở bất kỳ đâu trong PlayerGui; trả về chữ nếu đang hiện
+local function chuQuest()
+    for _, o in ipairs(LP.PlayerGui:GetDescendants()) do
+        if o.Name == "QuestTitle" then
+            local hien, p = true, o
+            while p and p ~= LP.PlayerGui do
+                if p:IsA("GuiObject") and not p.Visible then hien = false end
+                if p:IsA("ScreenGui") and not p.Enabled then hien = false end
+                p = p.Parent
+            end
+            local title = o:FindFirstChild("Title")
+            local lbl = (title and title:IsA("TextLabel")) and title
+                or o:FindFirstChildWhichIsA("TextLabel", true)
+            if hien and lbl then return lbl.Text:lower(), o end
+        end
+    end
+end
+
+local function nhanQuest(q)
+    local txt, o = chuQuest()
+    if txt and txt:find(q[4]:lower(), 1, true) then return end
+    if os.clock() - lastQuest < (txt and 3 or 8) then return end
+    lastQuest = os.clock()
+    if txt then CommF:InvokeServer("AbandonQuest") end
+    local kq = CommF:InvokeServer("StartQuest", q[1], q[2])
+    if not baoRoi then
+        baoRoi = true
+        warn("FARM: nhận", q[4], "kết quả =", tostring(kq))
+        task.wait(1)
+        local _, g = chuQuest()
+        warn("FARM: bảng quest =", g and g:GetFullName() or "không thấy")
+    end
+end
+
+local function bayToi(root, pos)
+    local d = (root.Position - pos).Magnitude
+    if d < 8 then root.CFrame = CFrame.new(pos) return end
+    local tw = Tween:Create(root, TweenInfo.new(d / TOC_DO, Enum.EasingStyle.Linear),
+        {CFrame = CFrame.new(pos)})
+    tw:Play()
+    while getgenv().Farm and root.Parent and tw.PlaybackState == Enum.PlaybackState.Playing do
+        task.wait(0.1)
+    end
+    tw:Cancel()
+end
+
+local function camVuKhi(hum)
+    if LP.Character:FindFirstChildOfClass("Tool") then return end
+    for _, t in ipairs(LP.Backpack:GetChildren()) do
+        if t:IsA("Tool") and t.ToolTip == "Melee" then hum:EquipTool(t) return end
+    end
+end
+
+local function gomQuai(list, tam)
+    if sethiddenproperty then pcall(sethiddenproperty, LP, "SimulationRadius", 1e9) end
+    local gan = {}
+    for _, e in ipairs(list) do
+        local r = e.HumanoidRootPart
+        if (r.Position - tam).Magnitude <= TAM_GOM then
+            r.CFrame = CFrame.new(tam)
+            r.CanCollide = false
+            r.AssemblyLinearVelocity = Vector3.zero
+            gan[#gan+1] = e
+        end
+    end
+    return gan
+end
+
+local combo = 0
+local function danh(list)
+    combo = combo % 4 + 1
+    RegAttack:FireServer(0.4, combo)
+    for _, e in ipairs(list) do
+        RegHit:FireServer(e.HumanoidRootPart, {}, nil, getgenv().HitId)
+    end
+end
+
+local neo, tenNeo
+local function buoc()
+    local char = LP.Character
+    local root = char and char:FindFirstChild("HumanoidRootPart")
+    local hum = char and char:FindFirstChildOfClass("Humanoid")
+    if not (root and hum and hum.Health > 0) then neo = nil return end
+    local q = chonQuest()
+    if not q then warn("FARM: không có quest phù hợp") task.wait(3) return end
+    nhanQuest(q)
+    camVuKhi(hum)
+
+    -- giữ nhân vật lơ lửng, không rơi
+    if not root:FindFirstChild("FarmGiu") then
+        local bv = Instance.new("BodyVelocity")
+        bv.Name, bv.Velocity, bv.MaxForce = "FarmGiu", Vector3.zero, Vector3.one * 1e9
+        bv.Parent = root
+    end
+    for _, p in ipairs(char:GetDescendants()) do
+        if p:IsA("BasePart") then p.CanCollide = false end
+    end
+
+    local list = quaiSong(q[4])
+    if #list == 0 then
+        neo = nil
+        local sp = diemSpawn(q[4])
+        if sp then bayToi(root, sp + Vector3.new(0, 40, 0)) end
+        task.wait(0.5)
+        return
+    end
+    if tenNeo ~= q[4] or not neo then neo, tenNeo = list[1].HumanoidRootPart.Position, q[4] end
+    bayToi(root, neo + Vector3.new(0, CAO, 0))
+    local gan = gomQuai(list, neo)
+    if #gan == 0 then neo = nil else danh(gan) end
+end
+
+task.spawn(function()
+    while getgenv().Farm do
+        local ok, err = pcall(buoc)
+        if not ok then warn("FARM:", err) task.wait(1) end
+        task.wait(DELAY)
+    end
+    local r = LP.Character and LP.Character:FindFirstChild("HumanoidRootPart")
+    local bv = r and r:FindFirstChild("FarmGiu")
+    if bv then bv:Destroy() end
+end)
