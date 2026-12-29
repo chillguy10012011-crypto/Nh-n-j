@@ -1,0 +1,149 @@
+<!doctype html>
+<html lang="vi">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Quản lý file</title>
+<style>
+body{margin:0;padding:12px 12px 90px;background:#0d1117;color:#e6edf3;font:15px system-ui,sans-serif}
+input{box-sizing:border-box;width:100%;padding:10px;margin:4px 0;background:#161b22;color:#e6edf3;border:1px solid #30363d;border-radius:8px}
+input[type=checkbox]{width:20px;height:20px;margin:0 8px 0 0;flex:none}
+button{padding:10px 16px;border:0;border-radius:8px;background:#21262d;color:#e6edf3;font-weight:600}
+button:disabled{opacity:.4}
+.green{background:#238636}.red{background:#da3633}
+details{border:1px solid #30363d;border-radius:8px;margin:6px 0;padding:0 8px}
+summary{padding:10px 0;font-weight:600;word-break:break-all}
+summary input{vertical-align:middle}
+.f{display:flex;align-items:center;padding:9px 0;border-top:1px solid #21262d;word-break:break-all}
+#bar{position:fixed;left:0;right:0;bottom:0;display:flex;gap:8px;padding:12px;background:#161b22}
+#bar button{flex:1}
+#msg{color:#d29922;min-height:20px}
+</style>
+</head>
+<body>
+<h3>Quản lý file</h3>
+<details id="login" open><summary>Đăng nhập</summary>
+<input id="repo" value="chillguy10012011-crypto/Nh-n-j">
+<input id="token" type="password" placeholder="Dán token GitHub">
+<p><button id="load" class="green">Tải danh sách</button> <button id="forget">Quên token</button></p>
+</details>
+<div id="msg"></div>
+<div id="files"></div>
+<details id="trashBox"><summary id="trashTitle">🗑 Thùng rác</summary><div id="trash"></div>
+<p><button id="restore" class="green">Remove (khôi phục)</button> <button id="del" class="red">Delete (xoá)</button></p></details>
+<div id="bar"><button id="reload">Tải lại</button><button id="toTrash" class="red">Trash</button></div>
+<script>
+const $=id=>document.getElementById(id), TRASH='.trash/';
+let items=[], head='', treeSha='', branch='', busy=false;
+const picked={main:new Set(), trash:new Set()};
+try{$('token').value=localStorage.getItem('gh_token')||''}catch(e){}
+
+async function api(path,opt={}){
+  const r=await fetch('https://api.github.com/repos/'+$('repo').value.trim()+path,{
+    method:opt.method||'GET', cache:'no-store',
+    headers:{Authorization:'Bearer '+$('token').value.trim(),Accept:'application/vnd.github+json'},
+    body:opt.body&&JSON.stringify(opt.body)});
+  const j=await r.json();
+  if(!r.ok) throw new Error(r.status+': '+j.message);
+  return j;
+}
+const original=p=>p.slice(TRASH.length).replace(/^\d+\//,'');
+const locked=p=>p.startsWith('.github/')||p==='quan-ly-file.html';
+
+async function load(){
+  $('msg').textContent='Đang tải...';
+  branch=(await api('')).default_branch;
+  head=(await api('/git/ref/heads/'+branch)).object.sha;
+  treeSha=(await api('/git/commits/'+head)).tree.sha;
+  const t=await api('/git/trees/'+treeSha+'?recursive=1');
+  items=t.tree.filter(x=>x.type!=='tree');
+  picked.main.clear(); picked.trash.clear();
+  try{localStorage.setItem('gh_token',$('token').value.trim())}catch(e){}
+  $('login').open=false;
+  render();
+  $('msg').textContent=t.truncated?'Repo quá lớn, chỉ hiện một phần.':'';
+}
+
+function render(){
+  const inTrash=items.filter(x=>x.path.startsWith(TRASH));
+  draw($('files'),items.filter(x=>!x.path.startsWith(TRASH)&&!locked(x.path)),x=>x.path,picked.main);
+  draw($('trash'),inTrash,x=>original(x.path),picked.trash);
+  $('trashTitle').textContent='🗑 Thùng rác ('+inTrash.length+')';
+}
+
+function draw(box,list,nameOf,set){
+  box.textContent='';
+  const root={dirs:new Map(),files:[]};
+  for(const x of list){
+    const parts=nameOf(x).split('/'); const name=parts.pop();
+    let node=root;
+    for(const d of parts){
+      if(!node.dirs.has(d)) node.dirs.set(d,{dirs:new Map(),files:[]});
+      node=node.dirs.get(d);
+    }
+    node.files.push({name,path:x.path});
+  }
+  const check=()=>{const c=document.createElement('input');c.type='checkbox';return c};
+  (function walk(node,el){
+    for(const [name,sub] of node.dirs){
+      const d=document.createElement('details'), s=document.createElement('summary'), c=check();
+      c.onclick=e=>e.stopPropagation();
+      c.onchange=()=>d.querySelectorAll('input').forEach(i=>{if(i!==c&&i.checked!==c.checked)i.click()});
+      s.append(c,'📁 '+name); d.append(s); el.append(d); walk(sub,d);
+    }
+    for(const f of node.files.sort((a,b)=>a.name.localeCompare(b.name,undefined,{numeric:true}))){
+      const l=document.createElement('label'), c=check();
+      l.className='f';
+      c.onchange=()=>c.checked?set.add(f.path):set.delete(f.path);
+      l.append(c,f.name); el.append(l);
+    }
+  })(root,box);
+}
+
+async function commit(changes,message){
+  const tree=await api('/git/trees',{method:'POST',body:{base_tree:treeSha,tree:changes}});
+  const c=await api('/git/commits',{method:'POST',body:{message,tree:tree.sha,parents:[head]}});
+  await api('/git/refs/heads/'+branch,{method:'PATCH',body:{sha:c.sha}});
+}
+
+const gone=x=>({path:x.path,mode:x.mode,type:x.type,sha:null});
+const moved=(x,to)=>[gone(x),{path:to,mode:x.mode,type:x.type,sha:x.sha}];
+
+async function run(action){
+  if(busy) return;
+  const set=action==='trash'?picked.main:picked.trash;
+  const chosen=items.filter(x=>set.has(x.path));
+  if(!chosen.length) return alert('Bạn chưa chọn file nào.');
+  const ask={trash:'Đưa vào thùng rác',restore:'Khôi phục về chỗ cũ',del:'XOÁ HẲN (không khôi phục được từ trang này)'}[action];
+  const names=chosen.map(x=>action==='trash'?x.path:original(x.path));
+  if(!confirm(ask+' '+chosen.length+' file?\n\n'+names.slice(0,15).join('\n')+(names.length>15?'\n...':''))) return;
+  let changes;
+  if(action==='trash'){
+    const stamp=Date.now();
+    changes=chosen.flatMap(x=>moved(x,TRASH+stamp+'/'+x.path));
+  }else if(action==='restore'){
+    const used=new Set(items.map(x=>x.path));
+    for(const n of names){
+      if(used.has(n)) return alert('Không khôi phục được, đã có file trùng chỗ:\n'+n);
+      used.add(n);
+    }
+    changes=chosen.flatMap(x=>moved(x,original(x.path)));
+  }else changes=chosen.map(gone);
+  busy=true; $('msg').textContent='Đang xử lý...';
+  try{
+    await commit(changes,ask+' '+chosen.length+' file');
+    await load();
+    $('msg').textContent='Xong!';
+  }catch(e){$('msg').textContent='Lỗi '+e.message+' (bấm Tải lại rồi thử lại)'}
+  busy=false;
+}
+const safeLoad=()=>load().catch(e=>$('msg').textContent='Lỗi '+e.message);
+$('load').onclick=$('reload').onclick=safeLoad;
+$('forget').onclick=()=>{try{localStorage.removeItem('gh_token')}catch(e){} $('token').value=''};
+$('toTrash').onclick=()=>run('trash');
+$('restore').onclick=()=>run('restore');
+$('del').onclick=()=>run('del');
+if($('token').value) safeLoad();
+</script>
+</body>
+</html>
