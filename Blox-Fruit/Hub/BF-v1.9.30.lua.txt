@@ -3,7 +3,7 @@
 -- ===== GHI CHU CHO NGUOI / AI SUA CODE: QUY TAC TANG PHIEN BAN =====
 -- Dinh dang: v A.B.CC  (vi du v1.9.14)
 --   * Moi lan sua file BAT BUOC tang phien ban them 0.0.01 (v1.9.14 -> v1.9.15), du sua nho hay lon,
---     de ten file ngan va de nho. Ten file theo dang BF-v1_9_14_lua.txt.
+--     de ten file ngan va de nho. Ten file theo dang BF-v1.9.14.lua.txt.
 --   * CC chay tu 00 den 99; qua 99 thi CC ve 00 va B tang 1 (v1.9.99 -> v1.10.00).
 --   * Cac so A, B con lai chi doi khi chu script quyet dinh (thay doi rat lon).
 --   * Khi tang, phai cap nhat DONG 1 (comment nay) VA bien M.VERSION (tim "M.VERSION") cho khop nhau.
